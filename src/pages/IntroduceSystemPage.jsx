@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { Handshake, Check, Eye } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
 import { Pagination } from '../components/Pagination';

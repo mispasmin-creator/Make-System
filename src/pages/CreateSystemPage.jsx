@@ -1,12 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import {
   Code2,
   AlertTriangle,
   Clock,
   Edit3,
-  Eye,
-  CheckCircle2,
-  AlertCircle
+  Eye
 } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
 import { Pagination } from '../components/Pagination';
@@ -200,6 +198,9 @@ export function CreateSystemPage({
                           </>
                         )}
                       </div>
+                      <p className="mt-1 text-[11px] text-slate-600 whitespace-pre-wrap break-words leading-relaxed">
+                        <span className="font-semibold">Business Purpose:</span> {req.businessPurpose || '—'}
+                      </p>
                     </div>
                   </div>
 
@@ -262,6 +263,9 @@ export function CreateSystemPage({
                 <th className="px-3.5 py-3 font-semibold text-slate-600 uppercase tracking-wider text-[11px] whitespace-nowrap">
                   System Name
                 </th>
+                <th className="px-3.5 py-3 min-w-[300px] font-semibold text-slate-600 uppercase tracking-wider text-[11px] whitespace-nowrap">
+                  Business Purpose &amp; Justification
+                </th>
                 <th className="px-3.5 py-3 font-semibold text-slate-600 uppercase tracking-wider text-[11px] whitespace-nowrap text-center">
                   Image
                 </th>
@@ -289,7 +293,7 @@ export function CreateSystemPage({
             <tbody className="divide-y divide-slate-100 text-xs text-slate-600">
               {paginatedList.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-12 text-center text-slate-400">
+                  <td colSpan={13} className="py-12 text-center text-slate-400">
                     <div className="flex flex-col items-center gap-2">
                       <Code2 className="w-8 h-8 text-slate-300" />
                       <span className="font-semibold text-slate-700">
@@ -364,6 +368,10 @@ export function CreateSystemPage({
                             <strong>Feedback:</strong> {req.latestRejectionReason}
                           </div>
                         )}
+                      </td>
+
+                      <td className="px-3.5 py-2.5 min-w-[300px] max-w-sm whitespace-pre-wrap break-words leading-relaxed text-slate-700" title={req.businessPurpose || ''}>
+                        {req.businessPurpose || '—'}
                       </td>
 
                       <ImageAttachmentCell
