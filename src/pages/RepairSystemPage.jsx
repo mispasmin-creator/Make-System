@@ -6,6 +6,7 @@ import { RepairIssueDetailsModal } from '../components/RepairIssueDetailsModal';
 import { CsvExportButton } from '../components/CsvExportButton';
 import { ImageAttachmentCell } from '../components/ImageAttachmentCell';
 import { dataService } from '../services/dataService';
+import { uploadAttachments } from '../utils/uploadAttachments.mjs';
 import { GOOGLE_SHEETS_CONFIG } from '../config/integrationConfig';
 import { repairService, getRepairMode, enableRepairDemo, getCachedRepairIssues, subscribeRepairIssues, canRepairAction } from '../services/repairService';
 import { OVERALL, REPAIR_STAGES, overallStatus as rawOverallStatus, stageState, delayText, getSummary, getMISRows } from '../utils/repairWorkflow.mjs';
@@ -87,11 +88,10 @@ export function RepairSystemPage({ currentUser, companyOptions = [], view = 'ove
     busy.current = true; setSaving(true); setError('');
     try {
       // Files go to the shared Drive folder first; only their links are saved with the issue.
-      const uploaded = [];
-      for (const att of attachments) {
-        const result = att.base64Data ? await dataService.uploadAttachment({ ...att, previewUrl: att.base64Data }) : att;
-        uploaded.push({ name: result.name || att.name, url: result.driveUrl || result.url, type: result.type || att.type, fileId: result.fileId });
-      }
+      const results = await uploadAttachments(attachments,
+        att => dataService.uploadAttachment(att),
+        (att, result) => setAttachments(prev => prev.map(a => a.id === att.id ? result : a)));
+      const uploaded = results.map(result => ({ name: result.name, url: result.driveUrl || result.url, type: result.type, fileId: result.fileId }));
       await repairService.createIssue({ ...form, attachments: uploaded }, currentUser, createKey.current);
       createKey.current = crypto.randomUUID();
       setForm({ requester: currentUser.fullName || '', company: '', description: '', location: '' });

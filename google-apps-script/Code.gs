@@ -54,7 +54,7 @@ function doGet(e) {
     if (action === 'getRepairIssues') return jsonResponse({ issues: scopeToUser(requestingUser, fetchRepairIssues(), function(i) { return [i.requester, i.assessment && i.assessment.assignedDeveloper, i.raisedBy]; }) });
 
     if (action === 'ping') {
-      return jsonResponse({ status: 'ok', workflowVersion: 2, workflowBuild: 'targeted-save-v4', timestamp: new Date().toISOString() });
+      return jsonResponse({ status: 'ok', workflowVersion: 2, workflowBuild: 'batched-create-v5', timestamp: new Date().toISOString() });
     }
 
     if (action === 'getMasterOptions') {
@@ -376,9 +376,14 @@ function handleCreateTechnicalTicket(data) {
     'Helpdesk Ref / Ticket':data.helpTicketNumber || '', 'Status':'Pending'
   };
   if (attachmentLinks.length) fields['Screenshots / PDF Attachments'] = attachmentLinks.join('\n');
-  Object.keys(fields).forEach(function(h) { writeTechnicalHelpCell(sheet, rowNumber, columns, h, fields[h]); });
+  fields.Ticket = ticketNo;
+  var cells = Object.keys(fields).map(function(h) {
+    var value = fields[h];
+    if (typeof value === 'string' && /^[=+@-]/.test(value)) value = "'" + value;
+    return [columns[normalizeHeaderKey(h)], value];
+  });
+  writeNewRecordCells(sheet, rowNumber, cells, columns.protectedCols, true);
   if (columns.requestdateist) sheet.getRange(rowNumber, columns.requestdateist).setNumberFormat('MM/dd/yyyy HH:mm:ss');
-  writeTechnicalHelpCell(sheet, rowNumber, columns, 'Ticket', ticketNo);
   PropertiesService.getScriptProperties().setProperty(TECH_META_PREFIX + ticketNo, JSON.stringify({ raisedBy: String(data.raisedBy || '') }));
   SpreadsheetApp.flush();
   return { id: ticketNo, ticketNo: ticketNo, createdAt: now.toISOString(), requester:fields.Requester, company:data.company || '', category:data.category || '', application:fields['Application & Page'], url:data.url || '', problem:data.problem || '', correction:data.correction || '', status:'Pending', assignedTo:assignedTo, helpTicketNumber:data.helpTicketNumber || '', raisedBy:data.raisedBy || '', plannedDate:'', actualDate:'', delay:'' };
@@ -521,6 +526,38 @@ function safeSetCellValue(sheet, row, col, value, mapping) {
   // Planned/Delay columns carry formulas: skip any cell that already holds one.
   if (typeof cell.getFormula === 'function' && cell.getFormula()) return;
   cell.setValue(value);
+}
+
+// Check formulas once, then write only contiguous groups of supplied columns.
+// Gaps (including Planned/Delay and unrelated cells) are never written.
+function writeNewRecordCells(sheet, row, entries, protectedCols, rejectFormulas) {
+  var values = {};
+  entries.forEach(function(entry) {
+    var column = entry[0];
+    if (!column || column <= 0) return;
+    if (protectedCols && protectedCols[column]) {
+      if (rejectFormulas) throw new Error('Formula column is protected: ' + column);
+      return;
+    }
+    values[column] = entry[1];
+  });
+  var columns = Object.keys(values).map(Number).sort(function(a, b) { return a - b; });
+  if (!columns.length) return;
+  var first = columns[0], last = columns[columns.length - 1];
+  var range = sheet.getRange(row, first, 1, last - first + 1);
+  var formulas = typeof range.getFormulas === 'function' ? range.getFormulas()[0] : null;
+  columns = columns.filter(function(column) {
+    var formula = formulas ? formulas[column - first] : sheet.getRange(row, column).getFormula();
+    if (formula && rejectFormulas) throw new Error('Existing formula will not be overwritten: column ' + column + ', row ' + row);
+    return !formula;
+  });
+  for (var i = 0; i < columns.length;) {
+    var start = columns[i], batch = [values[start]];
+    while (++i < columns.length && columns[i] === start + batch.length) batch.push(values[columns[i]]);
+    var target = sheet.getRange(row, start, 1, batch.length);
+    if (typeof target.setValues === 'function') target.setValues([batch]);
+    else batch.forEach(function(value, offset) { sheet.getRange(row, start + offset).setValue(value); });
+  }
 }
 
 // Find first available empty row starting from Row 7
@@ -816,21 +853,15 @@ function handleCreateRequest(data) {
       attachments: processedAttachments
     };
 
-    // Write values to FMS columns
-    safeSetCellValue(sheet, targetRow, mapping.colTimestamps, now, mapping);
-    safeSetCellValue(sheet, targetRow, mapping.colRequestNo, requestNo, mapping);
-    safeSetCellValue(sheet, targetRow, mapping.colRequester, data.createdBy || '', mapping);
-    safeSetCellValue(sheet, targetRow, mapping.colCompany, companyName, mapping);
-    safeSetCellValue(sheet, targetRow, mapping.colSystemName, systemName, mapping);
-    safeSetCellValue(sheet, targetRow, mapping.colSummary, data.businessPurpose || systemName, mapping);
-    safeSetCellValue(sheet, targetRow, mapping.colDeveloper, assignedDeveloper, mapping);
-    safeSetCellValue(sheet, targetRow, mapping.colTargetDate, targetDate, mapping);
-
-    if (mapping.colImage && processedAttachments.length > 0) {
-      safeSetCellValue(sheet, targetRow, mapping.colImage, processedAttachments[0].driveUrl || processedAttachments[0].url, mapping);
-    }
-    if (mapping.colWorkStatus) safeSetCellValue(sheet, targetRow, mapping.colWorkStatus, 'Pending Assignment', mapping);
-    if (mapping.colFinalStatus) safeSetCellValue(sheet, targetRow, mapping.colFinalStatus, 'Open', mapping);
+    var cells = [
+      [mapping.colTimestamps, now], [mapping.colRequestNo, requestNo],
+      [mapping.colRequester, data.createdBy || ''], [mapping.colCompany, companyName],
+      [mapping.colSystemName, systemName], [mapping.colSummary, data.businessPurpose || systemName],
+      [mapping.colDeveloper, assignedDeveloper], [mapping.colTargetDate, targetDate],
+      [mapping.colWorkStatus, 'Pending Assignment'], [mapping.colFinalStatus, 'Open']
+    ];
+    if (processedAttachments.length > 0) cells.push([mapping.colImage, processedAttachments[0].driveUrl || processedAttachments[0].url]);
+    writeNewRecordCells(sheet, targetRow, cells, mapping.protectedCols, false);
 
     // Save metadata
     writeRequestMeta(requestNo, metaObj);

@@ -4,6 +4,7 @@ import { Modal } from '../components/Modal';
 import { TechnicalTicketDetailsModal } from '../components/TechnicalTicketDetailsModal';
 import { technicalHelpService, getCachedTechnicalTickets, subscribeTechnicalTickets, listTechnicalTickets } from '../services/technicalHelpService';
 import { dataService } from '../services/dataService';
+import { uploadAttachments } from '../utils/uploadAttachments.mjs';
 import { loadLocalUsers } from '../services/authService';
 import { GOOGLE_SHEETS_CONFIG } from '../config/integrationConfig';
 import { Pagination } from '../components/Pagination';
@@ -60,11 +61,9 @@ export function TechnicalHelpPage({ currentUser, onCreated, companyOptions = [] 
     if (form.problem.trim().length < 10) { setError('Problem description must be at least 10 characters.'); return; }
     busy.current = true; setSaving(true); setError(''); setMessage('');
     try {
-      const uploaded = [];
-      for (const att of attachments) {
-        const result = att.base64Data ? await dataService.uploadAttachment({ ...att, previewUrl: att.base64Data }) : att;
-        uploaded.push(result); setAttachments(prev => prev.map(a => a.id === att.id ? result : a));
-      }
+      const uploaded = await uploadAttachments(attachments,
+        att => dataService.uploadAttachment(att),
+        (att, result) => setAttachments(prev => prev.map(a => a.id === att.id ? result : a)));
       const data = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()]));
       delete data.customOnBehalf;
       const t = await technicalHelpService.createTechnicalTicket({ ...data, onBehalfOf: form.submissionType === 'On Behalf' ? behalf : '', requester: currentUser?.fullName, attachments: uploaded });

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Upload,
   Trash2,
@@ -10,6 +10,7 @@ import { Modal } from './Modal';
 import { SearchableSelect } from './SearchableSelect';
 import { GOOGLE_SHEETS_CONFIG } from '../config/integrationConfig';
 import { dataService } from '../services/dataService';
+import { uploadAttachments } from '../utils/uploadAttachments.mjs';
 
 export function NewRequestModal({
   isOpen,
@@ -27,6 +28,7 @@ export function NewRequestModal({
   const [attachments, setAttachments] = useState([]);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const busy = useRef(false);
   const [submittingStatus, setSubmittingStatus] = useState('');
   const [attachmentError, setAttachmentError] = useState('');
 
@@ -108,22 +110,16 @@ export function NewRequestModal({
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (!validate()) return;
+    if (busy.current || !validate()) return;
 
+    busy.current = true;
     setIsSubmitting(true);
     setSubmittingStatus('Processing...');
     try {
-      const uploadedAttachments = [];
-      for (let i = 0; i < attachments.length; i++) {
-        const att = attachments[i];
-        if (att.base64Data) {
-          setSubmittingStatus(`Uploading ${att.name} to Drive...`);
-          const uploaded = await dataService.uploadAttachment(att);
-          uploadedAttachments.push(uploaded);
-        } else {
-          uploadedAttachments.push(att);
-        }
-      }
+      if (attachments.some(att => att.base64Data)) setSubmittingStatus('Uploading attachments...');
+      const uploadedAttachments = await uploadAttachments(attachments,
+        att => dataService.uploadAttachment(att),
+        (att, uploaded) => setAttachments(prev => prev.map(item => item.id === att.id ? uploaded : item)));
 
       setSubmittingStatus('Saving Request...');
       await onSubmit({
@@ -137,6 +133,7 @@ export function NewRequestModal({
     } catch (err) {
       setErrors({ form: err.message || 'Failed to submit request' });
     } finally {
+      busy.current = false;
       setIsSubmitting(false);
       setSubmittingStatus('');
     }
@@ -145,7 +142,7 @@ export function NewRequestModal({
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={() => { if (!busy.current) onClose(); }}
       title="Create New System Request"
       large
       footer={
@@ -180,6 +177,7 @@ export function NewRequestModal({
       }
     >
       <form onSubmit={handleSubmit} className="space-y-4">
+        <fieldset disabled={isSubmitting} className="space-y-4">
         {errors.form && (
           <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-semibold flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
@@ -316,6 +314,7 @@ export function NewRequestModal({
             </div>
           )}
         </div>
+        </fieldset>
       </form>
     </Modal>
   );

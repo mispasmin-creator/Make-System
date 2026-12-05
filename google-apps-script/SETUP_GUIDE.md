@@ -102,3 +102,11 @@ The normal save is one app-to-Apps-Script POST and returns the changed record. A
 Removed the unused seed-user generator and consolidated duplicate workflow state handling. Repair, Technical Help, login/permissions, attachments, legacy-history compatibility and the five-step Make System workflow remain available in the shared backend.
 
 Existing Repair assessments and resolution updates also locate their serial in one column, read only that issue and its metadata, and preserve version/idempotency and formula checks. New Repair issue allocation retains the existing scan needed to assign the next serial and recognize legacy submission keys. New FMS requests scan only the Request No. column once for allocation and the empty slot.
+
+### Faster form submissions
+
+Deploy the updated frontend and `Code.gs` (Deploy → Manage deployments → Edit → New version → Deploy). Keep the existing Web App URL. Ping now reports `workflowBuild: batched-create-v5`. No spreadsheet migration or data reset is required.
+
+System Request, Technical Help and Repair forms upload at most two attachments concurrently. The form waits for active uploads before reporting an error and retains completed uploads, so retrying a failed submission reuses their Drive links. Technical Help and Repair no longer copy base64 file previews into submitted records. The System Request form blocks duplicate clicks and closing/editing while saving.
+
+New FMS and Technical Help records read target-row formulas once, then write contiguous groups of required cells with `setValues`. Unrelated cells and Planned/Delay columns remain untouched. Existing FMS formulas are skipped; Technical Help rejects existing formulas before any record values are written. Authentication, serial allocation locks and successful-server-response confirmation remain required. Actual latency still depends on Apps Script startup, Drive upload size and spreadsheet calculation time; local tests do not measure production latency.
