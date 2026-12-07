@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from '../utils/dateUtils';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Eye } from 'lucide-react';
 import { getCachedTechnicalTickets, subscribeTechnicalTickets, listTechnicalTickets, submitTechnicalTicket } from '../services/technicalHelpService';
@@ -216,6 +217,7 @@ export function TechnicalTicketsPage({ refreshKey, canSubmit = false }) {
                     </span>
                   </div>
 
+                  {activeTab === 'pending' && <p className="mt-1 text-[11px] text-slate-600"><span className="font-semibold">Planned Date:</span> {formatDisplayDateTime(t.plannedDate)}</p>}
                   {/* Line 2: Requester • Company • Assigned To */}
                   <div className="text-[11px] text-slate-500 truncate mt-0.5 flex items-center gap-1.5">
                     <span className="font-medium text-slate-700 truncate">{t.requester || '—'}</span>
@@ -280,7 +282,7 @@ export function TechnicalTicketsPage({ refreshKey, canSubmit = false }) {
         <table className="w-full text-left text-xs">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
-              {['Ticket', 'Requester', 'Company', 'Category', 'Application', 'Problem', 'What Has To Be Changed', 'Assigned To', 'Status', 'Created', 'Actual', 'Action'].map(h => (
+              {['Ticket', 'Requester', 'Company', 'Category', 'Application', 'Problem', 'What Has To Be Changed', 'Assigned To', 'Status', 'Created', ...(activeTab === 'pending' ? ['Planned Date'] : []), 'Actual', 'Action'].map(h => (
                 <th key={h} className="whitespace-nowrap p-3">{h}</th>
               ))}
             </tr>
@@ -315,6 +317,7 @@ export function TechnicalTicketsPage({ refreshKey, canSubmit = false }) {
                   </span>
                 </td>
                 <td className="whitespace-nowrap p-3">{formatDate(t.createdAt)}</td>
+                {activeTab === 'pending' && <td className="whitespace-nowrap p-3">{formatDisplayDateTime(t.plannedDate)}</td>}
                 <td className="whitespace-nowrap p-3">{formatDate(t.actualDate)}</td>
                 <td className="p-3 whitespace-nowrap">
                   <div className="flex items-center gap-2">
@@ -344,7 +347,7 @@ export function TechnicalTicketsPage({ refreshKey, canSubmit = false }) {
             ))}
             {!rows.length && (
               <tr>
-                <td colSpan={12} className="p-8 text-center text-slate-400">
+                <td colSpan={activeTab === 'pending' ? 13 : 12} className="p-8 text-center text-slate-400">
                   {loading
                     ? 'Loading tickets...'
                     : q

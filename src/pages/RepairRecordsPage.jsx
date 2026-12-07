@@ -19,6 +19,7 @@ function RecordsTable({ title, records, stage, onAction, onViewDetails, canAct }
   const headings = ['Sr No.', 'Name of Requester', 'Company', 'Things Not Working', 'Location Of Problem', 'Image'];
   if (stage === 'repair' || history) headings.push('Problem', 'Where Have To Solve', 'Assigned Developer');
   if (history) headings.push(...(stage === 'repair' ? ['Problem Resolve Remark', 'Resolved At'] : ['Approval At']));
+  if (!history) headings.push('Planned Date');
   headings.push('Action');
 
   const pagedRecords = records.slice((current - 1) * pageSize, current * pageSize);
@@ -73,6 +74,7 @@ function RecordsTable({ title, records, stage, onAction, onViewDetails, canAct }
                       </span>
                     </div>
 
+                    {!history && <p className="mt-1 text-[11px] text-slate-600"><span className="font-semibold">Planned Date:</span> {formatDisplayDateTime(issue[stage]?.planned)}</p>}
                     {/* Line 2: Requester • Company • Location */}
                     <div className="text-[11px] text-slate-500 truncate mt-0.5 flex items-center gap-1.5">
                       <span className="font-medium text-slate-700 truncate">{issue.requester || '—'}</span>
@@ -148,6 +150,7 @@ function RecordsTable({ title, records, stage, onAction, onViewDetails, canAct }
                     <td className="px-5 py-4">{issue.assessment?.assignedDeveloper || '—'}</td>
                   </>
                 )}
+                {!history && <td className="whitespace-nowrap px-5 py-4">{formatDisplayDateTime(issue[stage]?.planned)}</td>}
                 {history && (
                   <>
                     {stage === 'repair' && <td className="whitespace-pre-wrap px-5 py-4">{issue.repair?.remarks || '—'}</td>}

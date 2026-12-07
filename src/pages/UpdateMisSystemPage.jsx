@@ -138,6 +138,7 @@ export function UpdateMisSystemPage({
                       </span>
                     </div>
 
+                    {activeTab === 'pending' && <p className="mt-1 text-[11px] text-slate-600"><span className="font-semibold">Planned Date:</span> {formatDisplayDateTime(req.plannedMisDate)}</p>}
                     {/* Line 2: Requester • Company • Dev */}
                     <div className="text-[11px] text-slate-500 truncate mt-0.5 flex items-center gap-1.5">
                       <span className="font-medium text-slate-700 truncate">{req.requester || req.createdBy || '—'}</span>
@@ -194,6 +195,7 @@ export function UpdateMisSystemPage({
                 <th className="px-3.5 py-3 font-semibold text-slate-600 uppercase tracking-wider text-[11px] whitespace-nowrap">
                   Request No.
                 </th>
+                {activeTab === 'pending' && <th className="px-3.5 py-3 font-semibold text-slate-600 uppercase tracking-wider text-[11px] whitespace-nowrap">Planned Date</th>}
                 <th className="px-3.5 py-3 font-semibold text-slate-600 uppercase tracking-wider text-[11px] whitespace-nowrap">
                   Requester
                 </th>
@@ -237,7 +239,7 @@ export function UpdateMisSystemPage({
             <tbody className="divide-y divide-slate-100 text-xs text-slate-600">
               {paginatedList.length === 0 ? (
                 <tr>
-                  <td colSpan={activeTab === 'pending' ? 9 : 10} className="py-12 text-center text-slate-400">
+                  <td colSpan={10} className="py-12 text-center text-slate-400">
                     <div className="flex flex-col items-center gap-2">
                       <Database className="w-8 h-8 text-slate-300" />
                       <span className="font-semibold text-slate-700">
@@ -289,6 +291,8 @@ export function UpdateMisSystemPage({
                         )}
                       </div>
                     </td>
+
+                    {activeTab === 'pending' && <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700">{formatDisplayDateTime(req.plannedMisDate)}</td>}
 
                     <td className="px-3.5 py-2.5 font-medium text-slate-700 whitespace-nowrap">
                       {req.requester || req.createdBy || '—'}

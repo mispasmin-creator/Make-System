@@ -137,6 +137,7 @@ export function AssignSystemPage({
                       </span>
                     </div>
 
+                    {activeTab === 'pending' && <p className="mt-1 text-[11px] text-slate-600"><span className="font-semibold">Planned Date:</span> {formatDisplayDateTime(req.plannedAssignDate)}</p>}
                     {/* Line 2: Requester • Company • Date */}
                     <div className="text-[11px] text-slate-500 truncate mt-0.5 flex items-center gap-1.5">
                       <span className="font-medium text-slate-700 truncate">{req.requester || req.createdBy || '—'}</span>
@@ -183,10 +184,11 @@ export function AssignSystemPage({
 
         {/* DESKTOP DATA TABLE (hidden on mobile) */}
         <div className="hidden md:block overflow-x-auto overflow-y-auto flex-1">
-          <table className={`w-full table-fixed border-collapse text-left text-xs ${activeTab === 'pending' ? 'min-w-[1420px]' : 'min-w-[2020px]'}`}>
+          <table className={`w-full table-fixed border-collapse text-left text-xs ${activeTab === 'pending' ? 'min-w-[1630px]' : 'min-w-[2020px]'}`}>
             <colgroup>
               <col style={{ width: activeTab === 'pending' ? 190 : 110 }} />
               <col style={{ width: 135 }} />
+              {activeTab === 'pending' && <col style={{ width: 210 }} />}
               <col style={{ width: 150 }} />
               <col style={{ width: 120 }} />
               <col />
@@ -212,6 +214,7 @@ export function AssignSystemPage({
                 <th className="px-3.5 py-3 font-semibold text-slate-600 uppercase tracking-wider text-[11px] whitespace-nowrap">
                   Request No.
                 </th>
+                {activeTab === 'pending' && <th className="px-3.5 py-3 font-semibold text-slate-600 uppercase tracking-wider text-[11px] whitespace-nowrap">Planned Date</th>}
                 <th className="px-3.5 py-3 font-semibold text-slate-600 uppercase tracking-wider text-[11px] whitespace-nowrap">
                   Requester
                 </th>
@@ -255,7 +258,7 @@ export function AssignSystemPage({
             <tbody className="divide-y divide-slate-100 text-xs text-slate-600">
               {paginatedList.length === 0 ? (
                 <tr>
-                  <td colSpan={activeTab === 'pending' ? 8 : 11} className="py-12 text-center text-slate-400">
+                  <td colSpan={activeTab === 'pending' ? 9 : 11} className="py-12 text-center text-slate-400">
                     <div className="flex flex-col items-center gap-2">
                       <Handshake className="w-8 h-8 text-slate-300" />
                       <span className="font-semibold text-slate-700">
@@ -302,6 +305,7 @@ export function AssignSystemPage({
                     <td className="px-3.5 py-2.5 font-mono font-bold text-indigo-600 whitespace-nowrap">
                       {req.requestNo}
                     </td>
+                    {activeTab === 'pending' && <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700">{formatDisplayDateTime(req.plannedAssignDate)}</td>}
 
                     <td className="px-3.5 py-2.5 font-medium text-slate-700 whitespace-nowrap">
                       {req.requester || req.createdBy || '—'}

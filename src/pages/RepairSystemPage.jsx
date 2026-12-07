@@ -234,6 +234,7 @@ export function RepairSystemPage({ currentUser, companyOptions = [], view = 'ove
                             <h4 className="text-xs font-bold text-slate-800 truncate">{issue.description || 'Issue'}</h4>
                             <span className="px-1.5 py-0.2 rounded text-[9px] font-bold shrink-0 bg-slate-100 text-slate-700">{selectedStage ? state.status : overallStatus(issue)}</span>
                           </div>
+                          <p className="mt-1 text-[11px] text-slate-600"><span className="font-semibold">Planned Date:</span> {datetime(issue[stage.key]?.planned)}</p>
                           <div className="text-[11px] text-slate-500 truncate mt-0.5">{issue.requester} • {issue.company}{issue.location ? ` • ${issue.location}` : ''}</div>
                         </div>
                       </div>

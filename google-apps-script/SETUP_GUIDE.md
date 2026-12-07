@@ -48,6 +48,25 @@ If you already deployed Apps Script before, whenever you update `Code.gs`:
 3. Under **Version**, select **New version**.
 4. Click **Deploy**.
 
+### Planned dates in Pending tabs
+
+The frontend and Apps Script must both include the planned-date update. After
+deploying a new Apps Script version, refresh the app to fetch the sheet values.
+
+| Pending page | Sheet header | API field |
+| --- | --- | --- |
+| Assign System | FMS: Planned | plannedAssignDate |
+| Create System | FMS: Planned 1 | plannedCreateDate |
+| Introduce System | FMS: Planned 2 | plannedIntroduceDate |
+| Update MIS System | FMS: Planned 4 | plannedMisDate |
+| Approval for Repair | Repair: first Planned | approval.planned |
+| Resolve Problem | Repair: second Planned | repair.planned |
+| Technical Tickets | Technical Help: Planned | plannedDate |
+
+Dates appear in desktop tables and mobile lists in Asia/Kolkata time. Missing
+headers or empty formula results display a dash, without substituting Target
+Date. Planned and Delay columns remain read-only; their formulas are preserved.
+
 ---
 
 ## Automatic Two-Way Synchronization Features

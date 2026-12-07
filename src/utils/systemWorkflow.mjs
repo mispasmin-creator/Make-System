@@ -1,7 +1,7 @@
 import { STAGES, WORK_STATUS } from '../constants/stages.js';
 import { normalizeDateValue } from './dateUtils.js';
 
-const REQUEST_DATE_FIELDS = ['targetCompletionDate', 'upgradeTargetDate', 'holdExtendTargetDate', 'extendedTargetDate', 'createdAt', 'lastUpdatedAt', 'developmentCompletedAt', 'closedAt', 'completedAt', 'testingApprovedAt', 'actualCreateDate', 'actualTestingDate', 'actualReviseDate', 'actualMisDate'];
+const REQUEST_DATE_FIELDS = ['plannedAssignDate', 'plannedCreateDate', 'plannedIntroduceDate', 'plannedMisDate', 'targetCompletionDate', 'upgradeTargetDate', 'holdExtendTargetDate', 'extendedTargetDate', 'createdAt', 'lastUpdatedAt', 'developmentCompletedAt', 'closedAt', 'completedAt', 'testingApprovedAt', 'actualCreateDate', 'actualTestingDate', 'actualReviseDate', 'actualMisDate'];
 
 export function isSystemClosed(request) {
   // Live FMS responses explicitly mark their workflow columns as authoritative.

@@ -486,6 +486,10 @@ function findHeaderMapping(sheet) {
     colTargetDate: getCol(['Target Date', 'Target Completion Date'], 12),
     colImage: getCol(['Image', 'Images', 'Attachment', 'Drive Link'], 6),
     colWorkStatus: getCol(['Work Status', 'Dev Status']) || (!getCol(['Actual 2', 'Actual2']) ? getCol(['Status']) : 0),
+    colPlanned: getCol(['Planned']),
+    colPlanned1: getCol(['Planned 1', 'Planned1']),
+    colPlanned2: getCol(['Planned 2', 'Planned2']),
+    colPlanned4: getCol(['Planned 4', 'Planned4']),
     colActual: getCol(['Actual'], 9),
     // Read legacy dates only when their header exists; never write new meeting dates.
     colMeetingDate: getCol(['Meeting Date', 'Kickoff Date'], 0),
@@ -508,7 +512,7 @@ function findHeaderMapping(sheet) {
   };
 
   Object.keys(mapping).forEach(function(key) {
-    if (/^col[A-Z]/.test(key) && typeof mapping[key] === 'number' && protectedCols[mapping[key]]) mapping[key] = 0;
+    if (/^col[A-Z]/.test(key) && !/^colPlanned/.test(key) && typeof mapping[key] === 'number' && protectedCols[mapping[key]]) mapping[key] = 0;
   });
 
   // Request metadata lives in Script Properties, never in a sheet column.
@@ -2005,6 +2009,12 @@ function hasSheetIntroduction(mapping) {
 }
 
 function applySheetIntroductionWorkflow(request, row, mapping) {
+  // Read formula results for every response path, including individual saves.
+  // Sheet blanks remain blank; never substitute a target or an audit date.
+  request.plannedAssignDate = formatTimestampCell(row[mapping.colPlanned - 1]);
+  request.plannedCreateDate = formatTimestampCell(row[mapping.colPlanned1 - 1]);
+  request.plannedIntroduceDate = formatTimestampCell(row[mapping.colPlanned2 - 1]);
+  request.plannedMisDate = formatTimestampCell(row[mapping.colPlanned4 - 1]);
   if (!hasSheetIntroduction(mapping)) return request;
   var prior = request.systemIntroduction || {};
   var priorMis = request.misUpdate || {};
