@@ -52,6 +52,7 @@ export function NewRequestModal({
     if (!formData.companyName) errs.companyName = 'Company is required';
     if (!formData.systemName.trim()) errs.systemName = 'System name is required';
     if (!formData.businessPurpose.trim()) errs.businessPurpose = 'Business purpose is required';
+    if (attachments.length === 0) errs.attachments = 'Workflow details file is required';
     setErrors(errs);
     return Object.keys(errs).length === 0;
   }
@@ -101,6 +102,7 @@ export function NewRequestModal({
     }
 
     setAttachments(prev => [...prev, ...validNewFiles]);
+    if (validNewFiles.length > 0 && errors.attachments) setErrors(prev => ({ ...prev, attachments: '' }));
     e.target.value = '';
   }
 
@@ -269,7 +271,7 @@ export function NewRequestModal({
               className="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-slate-300 text-slate-700 text-xs font-semibold rounded-xl cursor-pointer transition-all shadow-2xs hover:-translate-y-0.5"
             >
               <Upload className="w-3.5 h-3.5 text-indigo-600" />
-              <span>Upload PDF / Image</span>
+              <span>Upload Workflow Details <span className="text-rose-500">*</span></span>
             </label>
             <input
               id="compactFileInput"
@@ -285,6 +287,12 @@ export function NewRequestModal({
               </span>
             )}
           </div>
+
+          {errors.attachments && (
+            <span className="text-[11px] text-rose-600 font-medium mt-1.5 block">
+              {errors.attachments}
+            </span>
+          )}
 
           {attachmentError && (
             <span className="text-[11px] text-rose-600 font-medium mt-1.5 block">

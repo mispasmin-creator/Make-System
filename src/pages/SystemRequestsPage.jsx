@@ -464,7 +464,7 @@ export function SystemRequestsPage({
                   System Name
                 </th>
                 <th className="px-3.5 py-2.5 font-semibold text-slate-700 uppercase tracking-wider text-[11px] whitespace-nowrap text-center">
-                  Image
+                  Copy of Workflow
                 </th>
                 <th className="px-3.5 py-2.5 font-semibold text-slate-700 uppercase tracking-wider text-[11px] whitespace-nowrap">
                   Assigned Developer

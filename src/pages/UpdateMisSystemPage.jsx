@@ -206,7 +206,7 @@ export function UpdateMisSystemPage({
                   System Name
                 </th>
                 <th className="px-3.5 py-3 font-semibold text-slate-600 uppercase tracking-wider text-[11px] whitespace-nowrap text-center">
-                  Image
+                  Copy of Workflow
                 </th>
                 <th className="px-3.5 py-3 font-semibold text-slate-600 uppercase tracking-wider text-[11px] whitespace-nowrap">
                   Assigned Developer

@@ -184,7 +184,7 @@ export function AssignSystemPage({
 
         {/* DESKTOP DATA TABLE (hidden on mobile) */}
         <div className="hidden md:block overflow-x-auto overflow-y-auto flex-1">
-          <table className={`w-full table-fixed border-collapse text-left text-xs ${activeTab === 'pending' ? 'min-w-[1630px]' : 'min-w-[2020px]'}`}>
+          <table className={`w-full table-fixed border-collapse text-left text-xs ${activeTab === 'pending' ? 'min-w-[1710px]' : 'min-w-[2100px]'}`}>
             <colgroup>
               <col style={{ width: activeTab === 'pending' ? 190 : 110 }} />
               <col style={{ width: 135 }} />
@@ -193,7 +193,7 @@ export function AssignSystemPage({
               <col style={{ width: 120 }} />
               <col />
               <col style={{ width: 300 }} />
-              <col style={{ width: 80 }} />
+              <col style={{ width: 160 }} />
               {activeTab === 'pending' ? (
                 <col style={{ width: 220 }} />
               ) : (
@@ -228,7 +228,7 @@ export function AssignSystemPage({
                   Business Purpose &amp; Justification
                 </th>
                 <th className="px-3.5 py-3 font-semibold text-slate-600 uppercase tracking-wider text-[11px] whitespace-nowrap text-center">
-                  Image
+                  Copy of Workflow
                 </th>
                 {activeTab === 'pending' ? (
                   <>
