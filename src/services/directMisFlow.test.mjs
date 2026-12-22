@@ -83,7 +83,7 @@ const context = vm.createContext({
   fetch: async (url, options) => {
     const payload = options?.body ? JSON.parse(options.body) : { action: new URL(url).searchParams.get('action') };
     apiCalls.push(payload);
-    return { ok: true, json: async () => JSON.parse(JSON.stringify(typeof apiPayload === 'function' ? apiPayload(payload) : apiPayload)) };
+    return { ok: true, json: async () => JSON.parse(JSON.stringify(await (typeof apiPayload === 'function' ? apiPayload(payload) : apiPayload))) };
   },
   getNowKolkataISO: () => '2026-10-28T12:00:00.000Z',
   formatToKolkataDateString: () => '2026-10-28',
@@ -173,3 +173,35 @@ assert.equal((await context.service.forceSyncFromSheets()).requests[0].currentSt
 assert.equal((await context.service.checkSync()).requests[0].currentStage, constants.STAGES.CLOSED);
 await assert.rejects(context.service.completeMisUpdate('live-completed', { remarks: 'Duplicate' }), /pending MIS/);
 console.log('PASS: live introduction hands off to MIS; final MIS submission closes the request permanently across cached load, list, refresh and background sync.');
+
+// A delayed read can contain Pending even though the completion POST has
+// already succeeded. Neither the cache nor the caller may receive that old row.
+const pendingSheetRow = makeRequest('live-completed', constants.STAGES.CREATE, {
+  actualCreateDate: '', workStatus: 'In Progress', workflowVersion: 2, sheetRowIndex: 12,
+});
+const completedSheetRow = {
+  ...oldServerCompleted, actualCreateDate: '2026-12-22T08:00:00.000Z', sheetRowIndex: 12,
+};
+for (const method of ['checkSync', 'forceSyncFromSheets', 'listRequests']) {
+  values.set('make_system_requests_v1', JSON.stringify([pendingSheetRow]));
+  let releaseRead, notifyReadStarted;
+  const readStarted = new Promise(resolve => { notifyReadStarted = resolve; });
+  apiPayload = payload => {
+    if (payload.action === 'completeDevelopment') return { request: completedSheetRow, version: 'completed' };
+    notifyReadStarted();
+    return new Promise(resolve => { releaseRead = resolve; });
+  };
+  const delayedRead = context.service[method]();
+  await readStarted;
+  const saved = await context.service.updateDevelopmentProgress('live-completed', { workStatus: 'Completed' });
+  assert.equal(saved.allRequests[0].actualCreateDate, completedSheetRow.actualCreateDate);
+  assert.equal(context.loadRequests()[0].currentStage, constants.STAGES.INTRODUCE, 'First save survives cache reload');
+  releaseRead({ requests: [pendingSheetRow], hasChanges: true, version: 'old-pending' });
+  const staleResult = await delayedRead;
+  assert.equal(context.loadRequests()[0].currentStage, constants.STAGES.INTRODUCE, `${method} cannot overwrite a completed save`);
+  if (method === 'checkSync') assert.equal(staleResult.hasChanges, false);
+  else assert.equal((Array.isArray(staleResult) ? staleResult : staleResult.requests)[0].currentStage, constants.STAGES.INTRODUCE);
+  apiPayload = { requests: [pendingSheetRow], hasChanges: true, version: 'management-rollback' };
+  assert.equal((await context.service.forceSyncFromSheets()).requests[0].currentStage, constants.STAGES.CREATE, 'A new sheet rollback is still respected');
+}
+console.log('PASS: first completion survives reload and delayed background/list/manual sync; later intentional sheet rollback still works.');

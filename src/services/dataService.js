@@ -29,6 +29,8 @@ const STORAGE_KEY_REQUESTS = 'make_system_requests_v1';
 const STORAGE_KEY_MASTER = 'make_system_master_v1';
 const STORAGE_KEY_SEQUENCE = 'make_system_sequence_v1';
 const STORAGE_KEY_SYNC_VERSION = 'make_system_sync_version_v1';
+// Reads started before a newer cache update must never undo a successful save.
+let requestsRevision = 0;
 
 // Internal memory cache for quick responsiveness
 let cachedSyncVersion = (() => {
@@ -680,6 +682,7 @@ function getRequestReference(requestId) {
 }
 
 function saveStoredRequests(requests) {
+  requestsRevision++;
   try {
     localStorage.setItem(STORAGE_KEY_REQUESTS, JSON.stringify(requests));
   } catch (err) {
@@ -812,7 +815,9 @@ export const dataService = {
     }
 
     try {
+      const startedAtRevision = requestsRevision;
       const res = await callGoogleAppsScript('checkSync', { version: cachedSyncVersion }, 'GET');
+      if (requestsRevision !== startedAtRevision) return { hasChanges: false };
       if (res.hasChanges) {
         saveSyncVersion(res.version);
         if (res.requests) {
@@ -837,8 +842,10 @@ export const dataService = {
    */
   async forceSyncFromSheets() {
     if (isGoogleSheetsConnected()) {
+      const startedAtRevision = requestsRevision;
       saveSyncVersion('0');
       const res = await callGoogleAppsScript('getRequests', {}, 'GET');
+      if (requestsRevision !== startedAtRevision) return { requests: loadStoredRequests() };
       if (res && res.requests) {
         saveSyncVersion(res.version || cachedSyncVersion);
         saveStoredRequests(res.requests);
@@ -938,7 +945,9 @@ export const dataService = {
   async listRequests() {
     if (isGoogleSheetsConnected()) {
       try {
+        const startedAtRevision = requestsRevision;
         const res = await callGoogleAppsScript('getRequests', {}, 'GET');
+        if (requestsRevision !== startedAtRevision) return loadStoredRequests();
         if (res.requests) {
           cachedSyncVersion = res.version || cachedSyncVersion;
           saveStoredRequests(res.requests);

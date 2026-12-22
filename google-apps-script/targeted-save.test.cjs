@@ -98,3 +98,25 @@ console.log('PASS: deleted-row fallback inspects at most the Request No. column 
 loginRows[24][1] = '';
 assert.equal(context.authorizeAppAction('getRequests', 'test').role, 'Admin');
 console.log('PASS: legacy derived usernames remain compatible without loading all Login user records.');
+
+// A completed save must carry the new Actual 1 through the response and cache,
+// without requiring another submission or a full-sheet refresh.
+const completionRef = { requestId: 'req-50', requestNo: 'SM-0050', sheetRowIndex: 56 };
+const pendingRecord = context.loadRequestRecord(completionRef.requestId, completionRef).record;
+assert.equal(pendingRecord.actualCreateDate, '');
+const completed = save('completeDevelopment', { systemUrl: 'https://example.test/system' }, completionRef);
+assert(!completed.error, completed.error);
+assert(completed.request.actualCreateDate, 'Save response includes the persisted completion timestamp');
+assert.equal(completed.request.actualCreateDate, rows[55][col('Actual 1') - 1].toISOString());
+const completionTimestamp = completed.request.actualCreateDate;
+const singleRead = context.loadRequestRecord(completionRef.requestId, completionRef).record;
+assert.equal(singleRead.actualCreateDate, completionTimestamp, 'Single-row read uses sheet Actual 1');
+assert.equal(singleRead.currentStage, 'Introduce System');
+const repeated = save('completeDevelopment', { systemUrl: 'https://example.test/system' }, completionRef);
+assert.equal(repeated.request.actualCreateDate, completionTimestamp, 'A retry preserves the original Actual 1');
+import('../src/utils/systemWorkflow.mjs').then(({ normalizeSystemRequest }) => {
+  const cachedAfterSave = { ...pendingRecord, ...completed.request };
+  assert.equal(normalizeSystemRequest(cachedAfterSave).currentStage, 'Introduce System');
+  assert.equal(normalizeSystemRequest(cachedAfterSave).workStatus, 'Completed');
+  console.log('PASS: first completion returns saved Actual 1, survives cache normalization, and preserves its timestamp on retry.');
+});

@@ -82,7 +82,7 @@ function doGet(e) {
         users: fetchAllUsers()
       });
     }
-    if (action === 'getTechnicalTickets') return jsonResponse({ version: getSyncVersion(), tickets: scopeToUser(requestingUser, fetchTechnicalTickets(), function(t) { return [t.requester, t.assignedTo, t.raisedBy]; }) });
+    if (action === 'getTechnicalTickets') return jsonResponse({ version: getSyncVersion(), tickets: scopeTechnicalTickets(requestingUser, fetchTechnicalTickets()) });
 
     // Default FMS payload stays small: users are loaded separately through getUsers.
     // Reading Login Page here made every FMS refresh slower than necessary.
@@ -118,7 +118,7 @@ function doPost(e) {
     payload.actorRole = actor ? actor.role : '';
     if (actor && ['approveIntroduction','updateDevelopmentProgress','completeDevelopment','completeIntroduction','completeMisUpdate'].indexOf(action) !== -1) { payload.data = payload.data || {}; payload.data.updatedBy = actor.fullName; payload.data.approvedBy = actor.fullName; }
     if (actor && action === 'createRequest') { payload.data = payload.data || {}; payload.data.createdBy = actor.fullName; }
-    if (actor && action === 'createTechnicalTicket') { payload.data = payload.data || {}; payload.data.raisedBy = actor.fullName; }
+    if (actor && action === 'createTechnicalTicket') { payload.data = payload.data || {}; payload.data.requester = actor.fullName; payload.data.raisedBy = actor.fullName; payload.data.raisedByUsername = actor.username; }
     if (['createRepairIssue', 'approveRepairIssue', 'resolveRepairIssue'].indexOf(action) !== -1) {
       return jsonResponse({ success: true, issue: saveRepairIssue(action, payload), version: bumpSyncVersion() });
     }
@@ -292,7 +292,7 @@ function fetchTechnicalTickets() {
     if (!ticketNo) return null;
     var date = get('Request Date (IST)');
     var attachments = String(get('Screenshots / PDF Attachments') || '').split(/\r?\n/).filter(function(url) { return /^https?:\/\//i.test(url); }).map(function(url, i) { return { id:String(ticketNo) + '-attachment-' + i, name:'Attachment ' + (i + 1), url:url, driveUrl:url }; });
-    return { id:ticketNo, ticketNo:ticketNo, createdAt:date instanceof Date ? date.toISOString() : String(date || ''), requester:get('Requester'), company:get('Company'), category:get('Category'), application:get('Application & Page'), url:get('System / Page URL'), problem:get('Problem Summary'), correction:get('What Has To Be Changed'), status:get('Status') || 'Pending', assignedTo:get('Assigned To'), helpTicketNumber:get('Helpdesk Ref / Ticket'), plannedDate:get('Planned'), actualDate:get('Actual'), delay:get('Delay'), resolvedRemark:get('Resolved Remark'), raisedBy:(techMeta[String(ticketNo)] || {}).raisedBy || '', attachments:attachments };
+    return { id:ticketNo, ticketNo:ticketNo, createdAt:date instanceof Date ? date.toISOString() : String(date || ''), requester:get('Requester'), company:get('Company'), category:get('Category'), application:get('Application & Page'), url:get('System / Page URL'), problem:get('Problem Summary'), correction:get('What Has To Be Changed'), status:get('Status') || 'Pending', assignedTo:get('Assigned To'), helpTicketNumber:get('Helpdesk Ref / Ticket'), plannedDate:get('Planned'), actualDate:get('Actual'), delay:get('Delay'), resolvedRemark:get('Resolved Remark'), raisedBy:(techMeta[String(ticketNo)] || {}).raisedBy || '', raisedByUsername:(techMeta[String(ticketNo)] || {}).raisedByUsername || '', attachments:attachments };
   }).filter(function(ticket) { return ticket !== null; });
 }
 
@@ -312,6 +312,18 @@ function scopeToUser(user, list, ownerNames) {
 }
 
 function requestOwnerNames(request) { return [request.requester, request.createdBy, request.assignedDeveloper]; }
+
+// Only Admin can browse every technical ticket, including resolved history.
+function scopeTechnicalTickets(user, tickets) {
+  if (!user) return [];
+  if (user.role === 'Admin') return tickets;
+  function normalized(value) { return String(value || '').trim().toLowerCase(); }
+  function matchesName(value) { return Boolean(normalized(user.fullName)) && normalized(value) === normalized(user.fullName); }
+  return tickets.filter(function(ticket) {
+    if (ticket.raisedByUsername) return Boolean(normalized(user.username)) && normalized(ticket.raisedByUsername) === normalized(user.username);
+    return matchesName(ticket.raisedBy) || matchesName(ticket.requester);
+  });
+}
 
 var TECH_META_PREFIX = 'TECHMETA_';
 
@@ -384,9 +396,9 @@ function handleCreateTechnicalTicket(data) {
   });
   writeNewRecordCells(sheet, rowNumber, cells, columns.protectedCols, true);
   if (columns.requestdateist) sheet.getRange(rowNumber, columns.requestdateist).setNumberFormat('MM/dd/yyyy HH:mm:ss');
-  PropertiesService.getScriptProperties().setProperty(TECH_META_PREFIX + ticketNo, JSON.stringify({ raisedBy: String(data.raisedBy || '') }));
+  PropertiesService.getScriptProperties().setProperty(TECH_META_PREFIX + ticketNo, JSON.stringify({ raisedBy: String(data.raisedBy || ''), raisedByUsername: String(data.raisedByUsername || '') }));
   SpreadsheetApp.flush();
-  return { id: ticketNo, ticketNo: ticketNo, createdAt: now.toISOString(), requester:fields.Requester, company:data.company || '', category:data.category || '', application:fields['Application & Page'], url:data.url || '', problem:data.problem || '', correction:data.correction || '', status:'Pending', assignedTo:assignedTo, helpTicketNumber:data.helpTicketNumber || '', raisedBy:data.raisedBy || '', plannedDate:'', actualDate:'', delay:'' };
+  return { id: ticketNo, ticketNo: ticketNo, createdAt: now.toISOString(), requester:fields.Requester, company:data.company || '', category:data.category || '', application:fields['Application & Page'], url:data.url || '', problem:data.problem || '', correction:data.correction || '', status:'Pending', assignedTo:assignedTo, helpTicketNumber:data.helpTicketNumber || '', raisedBy:data.raisedBy || '', raisedByUsername:data.raisedByUsername || '', plannedDate:'', actualDate:'', delay:'' };
   } finally { lock.releaseLock(); }
 }
 
@@ -1152,10 +1164,21 @@ function updateRequestRow(requestId, updateFn, reference) {
     var pending = Object.keys(changes).map(function(column) {
       var cell = sheet.getRange(rowNumber, Number(column));
       if (typeof cell.getFormula === 'function' && cell.getFormula()) throw new Error('Existing formula will not be overwritten in column ' + column + '.');
-      return { cell: cell, value: changes[column] };
+      return { cell: cell, column: Number(column), value: changes[column] };
     });
-    pending.forEach(function(change) { change.cell.setValue(change.value); });
+    pending.forEach(function(change) {
+      change.cell.setValue(change.value);
+      row[change.column - 1] = change.value;
+    });
+    // Return the same milestone values that were just persisted. A stale blank
+    // Actual 1 in the save response would roll the browser cache back to Pending.
+    updated.actualCreateDate = formatTimestampCell(get(mapping.colActual1));
+    updated.actualReviseDate = formatTimestampCell(get(mapping.colActual3));
+    updated.actualMisDate = formatTimestampCell(get(mapping.colActual4));
+    applySheetIntroductionWorkflow(updated, row, mapping);
     writeRequestMeta(updated.requestNo, updated);
+    // Publish the new sync version only after pending sheet writes are visible.
+    if (pending.length && typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
     return { success: true, version: bumpSyncVersion(), request: updated };
   } finally { if (lock) lock.releaseLock(); }
 }
@@ -2159,6 +2182,9 @@ function loadRequestRecord(requestId, reference) {
     holdReason: String(get(mapping.colReasonForHold) || ''), holdExtendTargetDate: formatDateCell(get(mapping.colHoldExtendTargetDate)),
     requester: String(get(mapping.colRequester) || ''), createdBy: String(get(mapping.colRequester) || meta.createdBy || 'Administrator'),
     createdAt: meta.createdAt || formatTimestampCell(get(mapping.colTimestamps)),
+    actualCreateDate: formatTimestampCell(get(mapping.colActual1)),
+    actualReviseDate: formatTimestampCell(get(mapping.colActual3)),
+    actualMisDate: formatTimestampCell(get(mapping.colActual4)),
     currentStage: meta.currentStage || (get(mapping.colActual1) ? 'Update MIS System' : get(mapping.colActual) ? 'Create System' : 'Assign System'),
     currentStatus: meta.currentStatus || 'Assign System: Pending', workStatus: String(get(mapping.colWorkStatus) || meta.workStatus || ''),
     progressPercent: meta.progressPercent || 0, introduction: meta.introduction || { isCompleted: Boolean(get(mapping.colActual)) },
