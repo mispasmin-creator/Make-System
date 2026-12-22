@@ -4,11 +4,14 @@ import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import * as workflow from '../utils/repairWorkflow.mjs';
 import {hasStageAccess} from '../utils/accessPolicy.mjs';
+import { scopeRepairIssues } from '../utils/recordAccess.mjs';
 
 const values = new Map();
 let lockQueue = Promise.resolve();
+let currentUser = { role: 'Admin' };
 const context = {
-  authService: {canAccessStage:hasStageAccess},
+  authService: {canAccessStage:hasStageAccess, getCurrentUser: () => currentUser},
+  scopeRepairIssues,
   isTechnicalOnlyUser: user => Boolean(user?.technicalOnly),
   repairSheetConnected: () => false, repairSheetAdapter: {},
   ...workflow, REPAIR_CONFIG: { permissionStages: { assessment: 'repair-approval', repair: 'repair-work', acknowledge: 'repair-management' } },
@@ -43,3 +46,38 @@ assert.equal(summary.Completed, 1);
 assert.equal(summary['Pending Approval'], 1);
 assert.equal((await context.service.getMISReport()).length, 6);
 console.log('PASS: unconfigured mode, demo serial locking, idempotency, permissions, stale updates, completion and MIS.');
+
+const mixed = [
+  { ...done, id: 'mine', requester: 'Satyam Singh', assessment: {} },
+  { ...done, id: 'assigned', requester: 'Other', assessment: { assignedDeveloper: 'Satyam Singh' } },
+  { ...done, id: 'other', requester: 'Other', assessment: { assignedDeveloper: 'Other Developer' } },
+];
+const adapter = { listIssues: async () => mixed, getIssueDetails: async id => mixed.find(i => i.id === id), createIssue() {}, submitAssessment() {}, completeRepair() {}, acknowledgeCompletion() {} };
+context.configureRepairAdapter(adapter);
+for (const role of ['User', 'EA', 'DME']) {
+  currentUser = { role, fullName: 'Satyam Singh', username: 'satyam' };
+  let emitted;
+  const unsubscribe = context.subscribeRepairIssues(rows => { emitted = rows; });
+  assert.deepEqual(Array.from(await context.service.listIssues(), i => i.id), ['mine', 'assigned']);
+  assert.deepEqual(Array.from(emitted, i => i.id), ['mine', 'assigned']);
+  assert.equal((await context.service.getIssueDetails('assigned')).id, 'assigned');
+  await assert.rejects(context.service.getIssueDetails('other'), /not assigned/);
+  unsubscribe();
+}
+currentUser = { role: 'Admin', username: 'admin' };
+assert.equal((await context.service.listIssues()).length, 3);
+let releaseOld, releaseNew;
+context.configureRepairAdapter({ ...adapter, listIssues: () => new Promise(resolve => { if (currentUser.role === 'Admin') releaseOld = resolve; else releaseNew = resolve; }) });
+const oldList = context.service.listIssues();
+currentUser = { role: 'User', fullName: 'Satyam Singh', username: 'satyam' };
+assert.equal(context.getCachedRepairIssues().length, 2, 'Admin cache is filtered immediately');
+context.clearRepairCache();
+const newList = context.service.listIssues();
+releaseOld(mixed);
+await oldList;
+assert.equal(context.getCachedRepairIssues().length, 0, 'Previous session response cannot repopulate the cache');
+releaseNew(mixed);
+assert.equal((await newList).length, 2);
+currentUser = null;
+assert.equal(context.getCachedRepairIssues().length, 0);
+console.log('PASS: Repair list, cached data, subscribers and detail access are user scoped; Admin sees all; previous session responses are discarded.');

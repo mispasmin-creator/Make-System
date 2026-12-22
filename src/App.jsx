@@ -33,6 +33,7 @@ import { listTechnicalTickets } from './services/technicalHelpService';
 import { authService, APP_STAGES, SYSTEMS } from './services/authService';
 import { STAGES, WORK_STATUS } from './constants/stages';
 import { calculateDueStatus } from './utils/dateUtils';
+import { scopeSystemRequests } from './utils/recordAccess.mjs';
 
 function getFirstAllowedStage(user) {
   if (!user || authService.isAdmin(user)) return 'requests';
@@ -51,7 +52,8 @@ export default function App() {
   const [technicalRefreshKey, setTechnicalRefreshKey] = useState(0);
 
   // Instant 0ms initial load directly from local cache
-  const [requests, setRequests] = useState(() => (dataService.loadCachedRequests ? dataService.loadCachedRequests() : []));
+  const [cachedRequests, setRequests] = useState(() => (dataService.loadCachedRequests ? dataService.loadCachedRequests() : []));
+  const requests = useMemo(() => scopeSystemRequests(currentUser, cachedRequests), [currentUser, cachedRequests]);
   const [masterOptions, setMasterOptions] = useState(() => (dataService.loadCachedMasterOptions ? dataService.loadCachedMasterOptions() : { companies: [], developers: [] }));
   const [nextRequestNo, setNextRequestNo] = useState(() => (dataService.getNextRequestNumber ? dataService.getNextRequestNumber() : 'SM-0008'));
   // Never block the whole app on the network. Cached/empty state renders immediately
@@ -61,6 +63,7 @@ export default function App() {
   // Modals
   const [isNewRequestModalOpen, setIsNewRequestModalOpen] = useState(false);
   const [detailsRequest, setDetailsRequest] = useState(null);
+  const visibleRequestDetails = requests.find(request => request.id === detailsRequest?.id);
 
   // Toast notifications
   const [toast, setToast] = useState(null);
@@ -456,7 +459,7 @@ export default function App() {
                 )}
 
                 {activePage === 'technical-new' && (authService.canAccessStage(currentUser, 'technical-new', 'update') ? <TechnicalHelpPage currentUser={currentUser} companyOptions={masterOptions.companies} onCreated={() => setTechnicalRefreshKey(v => v + 1)} /> : <div className="p-6 text-sm text-slate-500">View only. Submission access is not enabled.</div>)}
-                {activePage === 'technical-all' && <TechnicalTicketsPage refreshKey={technicalRefreshKey} canSubmit={authService.canAccessStage(currentUser, 'technical-all', 'update')} />}
+                {activePage === 'technical-all' && <TechnicalTicketsPage currentUser={currentUser} refreshKey={technicalRefreshKey} canSubmit={authService.canAccessStage(currentUser, 'technical-all', 'update')} />}
                 {['repair-system', 'repair-problem'].includes(activePage) && <RepairRecordsPage key={activePage} stage={activePage === 'repair-problem' ? 'repair' : 'approval'} currentUser={currentUser} onNavigate={setActivePage} developerOptions={masterOptions.developers} />}
                 {REPAIR_NAV_ITEMS.filter(item => item.view !== 'records').map(item => activePage === item.id && <RepairSystemPage key={item.id} view={item.view} onNavigate={setActivePage} currentUser={currentUser} companyOptions={masterOptions.companies} />)}
 
@@ -524,11 +527,11 @@ export default function App() {
       )}
 
       {/* View Request Details Modal */}
-      {detailsRequest && (
+      {visibleRequestDetails && (
         <RequestDetailsModal
-          isOpen={Boolean(detailsRequest)}
+          isOpen
           onClose={() => setDetailsRequest(null)}
-          request={detailsRequest}
+          request={visibleRequestDetails}
           activePage={activePage}
         />
       )}

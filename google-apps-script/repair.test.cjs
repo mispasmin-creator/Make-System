@@ -87,6 +87,8 @@ assert.throws(()=>context.fetchRepairIssues(),/missing the heading/);
 headers[7]='Planned';
 rows[0][8]=''; rows[0][14]=''; formulas['7:11']='=1';
 const prior = writes.length;
+assert.throws(()=>context.saveRepairIssue('resolveRepairIssue',{id:issue.id,actorRole:'DME',actorName:'Unassigned Developer',expectedVersion:3,data:{remarks:'Unrelated request'}}),/not assigned/);
+assert.equal(writes.length,prior,'An unrelated user cannot modify another repair issue');
 assert.throws(()=>context.saveRepairIssue('approveRepairIssue',{id:issue.id,expectedVersion:3,data:{repairRequired:'Yes',whereToSolve:'Office'}}),/protected/);
 assert.equal(writes.length,prior);
 console.log('PASS: Repair heading-based mapping with Assign Developer column, no cell notes, create/approval/resolution round-trip, idempotency, stale validation and Planned/Time Delay formula preservation.');

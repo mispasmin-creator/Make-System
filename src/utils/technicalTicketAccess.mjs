@@ -5,8 +5,10 @@ export function scopeTechnicalTickets(user, tickets) {
   const normalized = value => String(value || '').trim().toLowerCase();
   const matchesName = value => Boolean(normalized(user.fullName)) && normalized(value) === normalized(user.fullName);
   return tickets.filter(ticket => {
+    // A creator may raise tickets for other people. Those requesters' records
+    // must not appear in the creator's personal list or requester dropdown.
+    if (!matchesName(ticket.onBehalfOf || ticket.requester)) return false;
     if (ticket.raisedByUsername) return Boolean(normalized(user.username)) && normalized(ticket.raisedByUsername) === normalized(user.username);
-    // Older sheet rows have names only. Never treat an assignee as the requester.
-    return matchesName(ticket.raisedBy) || matchesName(ticket.requester);
+    return true;
   });
 }

@@ -24,6 +24,7 @@ import {
   GOOGLE_SHEETS_CONFIG
 } from '../config/integrationConfig';
 import { sortNewestFirst } from '../utils/sortUtils';
+import { getSessionUser, scopeSystemRequests } from '../utils/recordAccess.mjs';
 
 const STORAGE_KEY_REQUESTS = 'make_system_requests_v1';
 const STORAGE_KEY_MASTER = 'make_system_master_v1';
@@ -647,7 +648,7 @@ export function getNextRequestNumber(requestsList) {
 }
 
 function normalizeApiRequests(payload) {
-  if (Array.isArray(payload.requests)) payload.requests = sortNewestFirst(payload.requests.map(normalizeLegacyStage), 'createdAt', 'requestNo');
+  if (Array.isArray(payload.requests)) payload.requests = sortNewestFirst(scopeSystemRequests(getSessionUser(), payload.requests.map(normalizeLegacyStage)), 'createdAt', 'requestNo');
   if (payload.request) payload.request = normalizeLegacyStage(payload.request);
   return payload;
 }
@@ -667,12 +668,12 @@ function loadStoredRequests() {
       const initial = getInitialSampleData().map(normalizeLegacyStage);
       saveStoredRequests(initial);
       localStorage.setItem(STORAGE_KEY_SEQUENCE, '7');
-      return initial.map(cleanLocalNames);
+      return scopeSystemRequests(getSessionUser(), initial.map(cleanLocalNames));
     }
-    return JSON.parse(raw).map(normalizeLegacyStage).map(cleanLocalNames);
+    return scopeSystemRequests(getSessionUser(), JSON.parse(raw).map(normalizeLegacyStage).map(cleanLocalNames));
   } catch (err) {
     console.error('Failed to load stored requests:', err);
-    return getInitialSampleData().map(normalizeLegacyStage).map(cleanLocalNames);
+    return scopeSystemRequests(getSessionUser(), getInitialSampleData().map(normalizeLegacyStage).map(cleanLocalNames));
   }
 }
 
@@ -684,7 +685,7 @@ function getRequestReference(requestId) {
 function saveStoredRequests(requests) {
   requestsRevision++;
   try {
-    localStorage.setItem(STORAGE_KEY_REQUESTS, JSON.stringify(requests));
+    localStorage.setItem(STORAGE_KEY_REQUESTS, JSON.stringify(scopeSystemRequests(getSessionUser(), requests)));
   } catch (err) {
     console.error('Failed to save requests:', err);
   }
@@ -1032,6 +1033,7 @@ export const dataService = {
     targetCompletionDate,
     attachments = []
   }) {
+    const creator = getSessionUser()?.fullName || CURRENT_USER.name;
     const safeName = systemName || systemRequirements || 'New System';
 
     if (isGoogleSheetsConnected()) {
@@ -1043,7 +1045,7 @@ export const dataService = {
           assignedDeveloper,
           targetCompletionDate,
           attachments,
-          createdBy: CURRENT_USER.name
+          createdBy: creator
         }
       });
 
@@ -1069,13 +1071,13 @@ export const dataService = {
         activityLog: [{
           id: `act-${Date.now()}`,
           action: 'Request Created',
-          actor: CURRENT_USER.name,
+          actor: creator,
           timestamp: new Date().toISOString(),
           details: `System Request ${res.requestNo} created.`
         }],
         attachments,
         createdAt: new Date().toISOString(),
-        createdBy: CURRENT_USER.name,
+        createdBy: creator,
         lastUpdatedAt: new Date().toISOString()
       };
 
@@ -1128,13 +1130,13 @@ export const dataService = {
       misUpdate: null,
       attachments: safeAttachments,
       createdAt: nowISO,
-      createdBy: CURRENT_USER.name,
+      createdBy: creator,
       lastUpdatedAt: nowISO,
       activityLog: [
         {
           id: `act-${Date.now()}-1`,
           action: 'Request Created',
-          actor: CURRENT_USER.name,
+          actor: creator,
           timestamp: nowISO,
           details: `System Request ${requestNo} created for ${companyName}. Assigned to ${assignedDeveloper}.`
         }

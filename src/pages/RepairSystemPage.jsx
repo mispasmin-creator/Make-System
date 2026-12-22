@@ -11,6 +11,7 @@ import { GOOGLE_SHEETS_CONFIG } from '../config/integrationConfig';
 import { repairService, getRepairMode, enableRepairDemo, getCachedRepairIssues, subscribeRepairIssues, canRepairAction } from '../services/repairService';
 import { OVERALL, REPAIR_STAGES, overallStatus as rawOverallStatus, stageState, delayText, getSummary, getMISRows } from '../utils/repairWorkflow.mjs';
 import { formatDisplayDateTime, formatToKolkataDateString } from '../utils/dateUtils';
+import { scopeRepairIssues } from '../utils/recordAccess.mjs';
 
 const control = 'mt-2 w-full rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all';
 const button = 'inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 px-4 py-2.5 text-xs font-semibold text-white shadow-xs shadow-indigo-300/40 hover:from-indigo-500 hover:to-indigo-600 transition-all cursor-pointer disabled:opacity-50';
@@ -24,7 +25,8 @@ const displayRepairStatus = issue => {
 function Field({ label, children }) { return <label className="block text-xs font-semibold text-slate-700">{label}{children}</label>; }
 
 export function RepairSystemPage({ currentUser, companyOptions = [], view = 'overview' }) {
-  const [issues, setIssues] = useState(getCachedRepairIssues);
+  const [cachedIssues, setIssues] = useState(getCachedRepairIssues);
+  const issues = scopeRepairIssues(currentUser, cachedIssues);
   const [mode, setMode] = useState(getRepairMode);
   const tab = view;
   const overallStatus = issue => tab === 'new' ? displayRepairStatus(issue) : rawOverallStatus(issue);
@@ -38,6 +40,7 @@ export function RepairSystemPage({ currentUser, companyOptions = [], view = 'ove
   const [newOpen, setNewOpen] = useState(false);
   const [attachments, setAttachments] = useState([]);
   const [detail, setDetail] = useState(null);
+  const visibleDetails = issues.find(issue => issue.id === detail?.id);
   const [actionData, setActionData] = useState({ repairRequired: 'Yes', whereToSolve: '', remarks: '' });
   const [actionError, setActionError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -273,6 +276,6 @@ export function RepairSystemPage({ currentUser, companyOptions = [], view = 'ove
     <Modal isOpen={Boolean(dialog)} title={dialog ? `${actionLabels[dialog.stage]} — ${dialog.issue.serial}` : ''} onClose={() => { if (!busy.current) setDialog(null); }}>
       {dialog && <form onSubmit={complete} className="space-y-4"><dl className="rounded-lg bg-slate-50 p-3 text-xs"><dt className="font-semibold">{dialog.issue.serial} · {dialog.issue.requester} · {dialog.issue.company}</dt><dd className="mt-2 whitespace-pre-wrap">{dialog.issue.description}</dd><dd className="mt-2">Location: {dialog.issue.location || '—'}</dd></dl><fieldset disabled={saving} className="space-y-4">{dialog.stage === 'approval' ? <><Field label="Problem / Repair Required *"><select value={actionData.repairRequired} onChange={e => setActionData({ ...actionData, repairRequired: e.target.value })} className={control}><option>Yes</option><option>No</option></select></Field><Field label="Where Have To Solve *"><textarea required rows={3} value={actionData.whereToSolve} onChange={e => setActionData({ ...actionData, whereToSolve: e.target.value })} className={control} /></Field></> : <><p className="text-xs">Assessment: {dialog.issue.assessment?.whereToSolve}</p>{dialog.stage === 'repair' ? <Field label="Repair Remarks (Optional)"><textarea rows={3} value={actionData.remarks} onChange={e => setActionData({ ...actionData, remarks: e.target.value })} className={control} /></Field> : <><p className="text-xs">Repair remarks: {dialog.issue.repair?.remarks || '—'}</p><p className="text-xs">Repair completed: {datetime(dialog.issue.repair?.actual)}</p><p className="text-xs">Management planned: {datetime(dialog.issue.management?.planned)}</p><p className="text-sm">Acknowledge completion of this repair?</p></>}</>}{actionError && <p role="alert" className="text-xs text-red-600">{actionError}</p>}<button type="submit" className={button}>{saving ? 'Saving...' : actionLabels[dialog.stage]}</button></fieldset></form>}
     </Modal>
-    {detail && <RepairIssueDetailsModal issue={detail} now={now} onClose={() => setDetail(null)} />}
+    {visibleDetails && <RepairIssueDetailsModal issue={visibleDetails} now={now} onClose={() => setDetail(null)} />}
   </div>;
 }

@@ -36,9 +36,11 @@ import { Modal } from '../components/Modal';
 import { RequestDetailsModal } from '../components/RequestDetailsModal';
 import { TechnicalTicketDetailsModal } from '../components/TechnicalTicketDetailsModal';
 import { RepairIssueDetailsModal } from '../components/RepairIssueDetailsModal';
+import { scopeSystemRequests, scopeRepairIssues } from '../utils/recordAccess.mjs';
+import { scopeTechnicalTickets } from '../utils/technicalTicketAccess.mjs';
 
 export function DashboardPage({
-  requests = [],
+  requests: cachedRequests = [],
   masterOptions = { companies: [], developers: [] },
   currentUser,
   onNavigateTo
@@ -47,8 +49,11 @@ export function DashboardPage({
   const [activeTab, setActiveTab] = useState('make');
 
   // Live state from Technical Help & Repair System
-  const [technicalTickets, setTechnicalTickets] = useState(getCachedTechnicalTickets);
-  const [repairIssues, setRepairIssues] = useState(getCachedRepairIssues);
+  const [cachedTickets, setTechnicalTickets] = useState(getCachedTechnicalTickets);
+  const [cachedIssues, setRepairIssues] = useState(getCachedRepairIssues);
+  const requests = useMemo(() => scopeSystemRequests(currentUser, cachedRequests), [currentUser, cachedRequests]);
+  const technicalTickets = useMemo(() => scopeTechnicalTickets(currentUser, cachedTickets), [currentUser, cachedTickets]);
+  const repairIssues = useMemo(() => scopeRepairIssues(currentUser, cachedIssues), [currentUser, cachedIssues]);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -62,6 +67,9 @@ export function DashboardPage({
   const [activeRequestDetails, setActiveRequestDetails] = useState(null);
   const [activeTicketDetails, setActiveTicketDetails] = useState(null);
   const [activeRepairDetails, setActiveRepairDetails] = useState(null);
+  const visibleRequestDetails = requests.find(record => record.id === activeRequestDetails?.id);
+  const visibleTicketDetails = technicalTickets.find(record => record.ticketNo === activeTicketDetails?.ticketNo);
+  const visibleRepairDetails = repairIssues.find(record => record.id === activeRepairDetails?.id);
   const [exportNotice, setExportNotice] = useState('');
 
   // Keep local caches connected without polling or loading inactive systems.
@@ -979,19 +987,19 @@ export function DashboardPage({
 
       {/* 9. CONNECTED DETAILS MODALS (For inspecting rows directly from the dashboard) */}
       <RequestDetailsModal
-        isOpen={Boolean(activeRequestDetails)}
-        request={activeRequestDetails}
+        isOpen={Boolean(visibleRequestDetails)}
+        request={visibleRequestDetails}
         onClose={() => setActiveRequestDetails(null)}
       />
 
       <TechnicalTicketDetailsModal
-        isOpen={Boolean(activeTicketDetails)}
-        ticket={activeTicketDetails}
+        isOpen={Boolean(visibleTicketDetails)}
+        ticket={visibleTicketDetails}
         onClose={() => setActiveTicketDetails(null)}
       />
 
       <RepairIssueDetailsModal
-        issue={activeRepairDetails}
+        issue={visibleRepairDetails}
         onClose={() => setActiveRepairDetails(null)}
       />
     </div>

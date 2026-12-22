@@ -13,11 +13,14 @@ const tickets = [
   { ticketNo: 'stable', requester: 'Old Name', raisedByUsername: 'satyamsingh' },
   { ticketNo: 'same-name', requester: 'Satyam Singh', raisedByUsername: 'someoneelse' },
   { ticketNo: 'prefix', requester: 'Satyam Singh (Another account)' },
+  { ticketNo: 'own-account', requester: 'Satyam Singh', raisedByUsername: 'satyamsingh' },
+  { ticketNo: 'behalf-cached', requester: 'Satyam Singh', onBehalfOf: 'Nitin Verma', raisedByUsername: 'satyamsingh' },
+  { ticketNo: 'legacy-behalf', requester: 'Store Ex. Bhanu Verma', raisedBy: 'Satyam Singh', status: 'Resolved' },
 ];
 for (const scope of [scopeTechnicalTickets, backend.scopeTechnicalTickets]) {
   for (const role of ['User', 'EA', 'DME']) {
     const user = { username: 'satyamsingh', fullName: 'Satyam Singh', role };
-    assert.deepEqual(Array.from(scope(user, tickets), t => t.ticketNo), ['own', 'behalf', 'stable']);
+    assert.deepEqual(Array.from(scope(user, tickets), t => t.ticketNo), ['own', 'own-account']);
   }
   assert.equal(scope({ role: 'Admin' }, tickets).length, tickets.length);
   assert.equal(scope(null, tickets).length, 0);
@@ -29,7 +32,7 @@ backend.fetchTechnicalTickets = () => tickets;
 backend.getSyncVersion = () => '1';
 backend.bumpSyncVersion = () => '2';
 backend.jsonResponse = result => result;
-assert.deepEqual(Array.from(backend.doGet({ parameter: { action: 'getTechnicalTickets' } }).tickets, t => t.ticketNo), ['own', 'behalf', 'stable']);
+assert.deepEqual(Array.from(backend.doGet({ parameter: { action: 'getTechnicalTickets' } }).tickets, t => t.ticketNo), ['own', 'own-account']);
 backend.handleCreateTechnicalTicket = data => data;
 const created = backend.doPost({ postData: { contents: JSON.stringify({ action: 'createTechnicalTicket', data: { requester: 'Other', raisedBy: 'Other', raisedByUsername: 'other' } }) } });
 assert.equal(created.ticket.requester, actor.fullName);

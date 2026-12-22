@@ -2,6 +2,7 @@ import { REPAIR_CONFIG } from '../config/repairConfig';
 import { authService } from './authService';
 import { repairSheetAdapter, repairSheetConnected } from './repairSheetAdapter';
 import { addRepairWorkingDays, transitionIssue, getSummary, getMISRows } from '../utils/repairWorkflow.mjs';
+import { scopeRepairIssues } from '../utils/recordAccess.mjs';
 
 const KEY = 'make_system_repair_demo_v1';
 const LIVE_CACHE_KEY = 'make_system_repair_live_cache_v1';
@@ -25,7 +26,7 @@ const emit = () => {
       localStorage.setItem(LIVE_CACHE_KEY, JSON.stringify(cache));
     }
   } catch { /* storage full */ }
-  listeners.forEach(listener => listener(cache));
+  listeners.forEach(listener => listener(getCachedRepairIssues()));
 };
 const readDemo = () => { const data = JSON.parse(localStorage.getItem(KEY) || '{"sequence":0,"issues":[]}'); return data; };
 const operations = ['listIssues', 'getIssueDetails', 'createIssue', 'submitAssessment', 'completeRepair', 'acknowledgeCompletion'];
@@ -36,16 +37,17 @@ export function configureRepairAdapter(value) {
 }
 // Live issues are cached; clear them whenever the signed-in user changes.
 export function clearRepairCache() {
+  listInFlight = null;
+  revision++;
+  cache = [];
   if (!demo) {
-    cache = [];
-    revision++;
     try { localStorage.removeItem(LIVE_CACHE_KEY); } catch { /* noop */ }
-    emit();
   }
+  emit();
 }
 export function enableRepairDemo() { demo = true; cache = readDemo().issues; emit(); }
 export function getRepairMode() { return demo ? 'demo' : adapter ? 'connected' : 'unconfigured'; }
-export function getCachedRepairIssues() { return cache; }
+export function getCachedRepairIssues() { return scopeRepairIssues(authService.getCurrentUser(), cache); }
 export function subscribeRepairIssues(listener) { listeners.add(listener); return () => listeners.delete(listener); }
 
 export function canRepairAction(user, action) {
@@ -89,14 +91,22 @@ export const repairService = {
     assertReady();
     if (listInFlight) return listInFlight;
     const started = revision;
-    listInFlight = (async () => {
+    const sessionKey = () => { const user = authService.getCurrentUser(); return JSON.stringify([user?.username, user?.token, user?.role]); };
+    const owner = sessionKey();
+    const request = (async () => {
       const result = demo ? readDemo().issues : await adapter.listIssues();
-      if (started === revision) { cache = result; emit(); }
-      return cache;
-    })().finally(() => { listInFlight = null; });
+      if (started === revision && owner === sessionKey()) { cache = scopeRepairIssues(authService.getCurrentUser(), result); emit(); }
+      return getCachedRepairIssues();
+    })().finally(() => { if (listInFlight === request) listInFlight = null; });
+    listInFlight = request;
     return listInFlight;
   },
-  async getIssueDetails(id) { assertReady(); return demo ? readDemo().issues.find(issue => issue.id === id) : adapter.getIssueDetails(id); },
+  async getIssueDetails(id) {
+    assertReady();
+    const issue = demo ? readDemo().issues.find(issue => issue.id === id) : await adapter.getIssueDetails(id);
+    if (!issue || !scopeRepairIssues(authService.getCurrentUser(), [issue]).length) throw new Error('Repair issue not found or not assigned to your account.');
+    return issue;
+  },
   async createIssue(data, user, idempotencyKey) {
     assertReady(); assertPermission(user, 'create');
     if (!data.requester?.trim() || !data.company?.trim() || !data.description?.trim()) throw new Error('Name, company and issue description are required.');

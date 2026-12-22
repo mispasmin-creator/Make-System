@@ -6,6 +6,7 @@ import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
 import { TechnicalTicketDetailsModal } from '../components/TechnicalTicketDetailsModal';
 import { CsvExportButton } from '../components/CsvExportButton';
+import { scopeTechnicalTickets } from '../utils/technicalTicketAccess.mjs';
 
 function formatDate(value) {
   if (!value) return '—';
@@ -20,8 +21,9 @@ function isTicketResolved(t) {
   return s === 'resolved' || s === 'complete' || s === 'completed';
 }
 
-export function TechnicalTicketsPage({ refreshKey, canSubmit = false }) {
-  const [tickets, setTickets] = useState(getCachedTechnicalTickets);
+export function TechnicalTicketsPage({ currentUser, refreshKey, canSubmit = false }) {
+  const [cachedTickets, setTickets] = useState(getCachedTechnicalTickets);
+  const tickets = useMemo(() => scopeTechnicalTickets(currentUser, cachedTickets), [currentUser, cachedTickets]);
   const [activeTab, setActiveTab] = useState('pending'); // 'pending' | 'complete' | 'all'
   const [q, setQ] = useState('');
   const [requesterFilter, setRequesterFilter] = useState('');
@@ -35,6 +37,7 @@ export function TechnicalTicketsPage({ refreshKey, canSubmit = false }) {
   const pending = useRef(new Set());
   const [selectedTicket, setSelectedTicket] = useState(null);
   const [viewingTicket, setViewingTicket] = useState(null);
+  const visibleDetails = tickets.find(t => t.ticketNo === viewingTicket?.ticketNo);
   const [resolvedRemark, setResolvedRemark] = useState('');
   const [remarkError, setRemarkError] = useState('');
 
@@ -172,9 +175,9 @@ export function TechnicalTicketsPage({ refreshKey, canSubmit = false }) {
         </label>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <CsvExportButton rows={rows} filename={`technical_tickets_${activeTab}`} />
-          <select aria-label="Filter by Requester" value={requesterFilter} onChange={e => { setRequesterFilter(e.target.value); setCurrentPage(1); }} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
+          {currentUser?.role === 'Admin' && <select aria-label="Filter by Requester" value={requesterFilter} onChange={e => { setRequesterFilter(e.target.value); setCurrentPage(1); }} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
             <option value="">All Requesters</option>{requesters.map(v => <option key={v}>{v}</option>)}
-          </select>
+          </select>}
           <select aria-label="Filter by Assigned Developer" value={developerFilter} onChange={e => { setDeveloperFilter(e.target.value); setCurrentPage(1); }} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
             <option value="">All Developers</option>{developers.map(v => <option key={v}>{v}</option>)}
           </select>
@@ -407,8 +410,8 @@ export function TechnicalTicketsPage({ refreshKey, canSubmit = false }) {
       </Modal>
 
       <TechnicalTicketDetailsModal
-        isOpen={Boolean(viewingTicket)}
-        ticket={viewingTicket}
+        isOpen={Boolean(visibleDetails)}
+        ticket={visibleDetails}
         canSubmit={canSubmit}
         onResolveClick={t => submit(t)}
         onClose={() => setViewingTicket(null)}

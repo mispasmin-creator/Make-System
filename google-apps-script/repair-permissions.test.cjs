@@ -99,12 +99,12 @@ assert.equal(grid[0].filter(h=>h==='Make System Access').length,1);
 assert.equal(grid[2][7],'No');
 assert.equal(grid[2][3],'PMMPL-1');
 assert.equal(grid[1][2],'ADMIN');
-// Data scope: Admin and DME see everything; User and EA only see records raised by or assigned to them.
+// Only Admin sees everything; DME, User and EA are scoped to their own records/tasks.
 const adminUser={role:'Admin',fullName:'Boss'}, dmeUser={role:'DME',fullName:'Dev One'}, eaUser={role:'EA',fullName:'Asha EA'}, plainUser={role:'User',fullName:'Ravi'};
-const tickets=[{requester:'Ravi',assignedTo:'Dev One'},{requester:'Someone',assignedTo:'Dev One'},{requester:'Asha EA (IT)',assignedTo:'Dev Two'},{requester:'Kiran',assignedTo:'Ravi',raisedBy:'Kiran'},{requester:'Meena (Plant)',assignedTo:'Dev One',raisedBy:'Ravi'}];
+const tickets=[{requester:'Ravi',assignedTo:'Dev One'},{requester:'Someone',assignedTo:'Dev One'},{requester:'Asha EA',assignedTo:'Dev Two'},{requester:'Kiran',assignedTo:'Ravi',raisedBy:'Kiran'},{requester:'Meena (Plant)',assignedTo:'Dev One',raisedBy:'Ravi'}];
 const ownerNames=t=>[t.requester,t.assignedTo,t.raisedBy];
 assert.equal(context.scopeToUser(adminUser,tickets,ownerNames).length,5);
-assert.equal(context.scopeToUser(dmeUser,tickets,ownerNames).length,5);
+assert.equal(context.scopeToUser(dmeUser,tickets,ownerNames).length,3);
 assert.equal(context.scopeToUser(plainUser,tickets,ownerNames).length,3,'own request, assigned task and raised-on-behalf');
 assert.equal(context.scopeToUser(eaUser,tickets,ownerNames).length,1,'EA sees only their own record');
 assert.equal(context.scopeToUser({role:'User',fullName:'Rav'},tickets,ownerNames).length,0,'A name prefix is not a match');

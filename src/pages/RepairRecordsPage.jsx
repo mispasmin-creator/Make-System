@@ -7,6 +7,7 @@ import { ImageAttachmentCell } from '../components/ImageAttachmentCell';
 import { RepairIssueDetailsModal } from '../components/RepairIssueDetailsModal';
 import { CsvExportButton } from '../components/CsvExportButton';
 import { formatDisplayDateTime } from '../utils/dateUtils';
+import { scopeRepairIssues } from '../utils/recordAccess.mjs';
 
 const button = 'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 px-4 py-2.5 text-xs font-semibold text-white shadow-xs shadow-indigo-300/40 hover:from-indigo-500 hover:to-indigo-600 transition-all cursor-pointer disabled:opacity-50';
 const control = 'mt-2 w-full rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all';
@@ -194,12 +195,14 @@ function RecordsTable({ title, records, stage, onAction, onViewDetails, canAct }
 }
 
 export function RepairRecordsPage({ onNavigate, currentUser, stage = 'approval', developerOptions = [] }) {
-  const [issues, setIssues] = useState(getCachedRepairIssues);
+  const [cachedIssues, setIssues] = useState(getCachedRepairIssues);
+  const issues = scopeRepairIssues(currentUser, cachedIssues);
   const [mode, setMode] = useState(getRepairMode);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [selected, setSelected] = useState(null);
   const [detailsIssue, setDetailsIssue] = useState(null);
+  const visibleDetails = issues.find(issue => issue.id === detailsIssue?.id);
   const [detailsRemark, setDetailsRemark] = useState('');
   const [detailsError, setDetailsError] = useState('');
   const [form, setForm] = useState({ repairRequired: 'Yes', whereToSolve: '', assignedDeveloper: '', remarks: '' });
@@ -481,7 +484,7 @@ export function RepairRecordsPage({ onNavigate, currentUser, stage = 'approval',
         )}
       </Modal>
       <RepairIssueDetailsModal
-        issue={detailsIssue}
+        issue={visibleDetails}
         onClose={() => { if (!busy.current) setDetailsIssue(null); }}
         onSubmit={detailsIssue && !detailsIssue[stage]?.actual && canAct ? submitFromDetails : undefined}
         submitLabel="Submit"

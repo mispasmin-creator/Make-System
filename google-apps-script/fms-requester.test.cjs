@@ -40,10 +40,11 @@ assert.equal(read.createdBy, 'Ravi Kumar');
 const mine = { role: 'User', fullName: 'Ravi Kumar' }, other = { role: 'EA', fullName: 'Asha' }, dme = { role: 'DME', fullName: 'Dev' };
 assert.equal(context.scopeToUser(mine, [read], context.requestOwnerNames).length, 1);
 assert.equal(context.scopeToUser(other, [read], context.requestOwnerNames).length, 0);
-assert.equal(context.scopeToUser(dme, [read], context.requestOwnerNames).length, 1);
+assert.equal(context.scopeToUser(dme, [read], context.requestOwnerNames).length, 0);
 
 // Later updates keep the requester untouched.
 context.handleApproveIntroduction(created.requestNo, { assignedDeveloper: 'Dev', targetCompletionDate: '2026-11-10' });
+assert.equal(context.scopeToUser(dme, context.fetchAllRequests(), context.requestOwnerNames).length, 1, 'DME sees the request after it is assigned to them');
 assert.equal(cells[6][col('Requester') - 1], 'Ravi Kumar');
 assert.equal(context.fetchAllRequests()[0].requester, 'Ravi Kumar');
 console.log('PASS: Requester column is filled with the signed-in user, read back, used for the User/EA scope and kept on updates.');

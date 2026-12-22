@@ -5,6 +5,7 @@ import { parse } from '@babel/parser';
 import * as constants from '../constants/stages.js';
 import { normalizeSystemRequest } from '../utils/systemWorkflow.mjs';
 import { sortNewestFirst } from '../utils/sortUtils.js';
+import { scopeSystemRequests } from '../utils/recordAccess.mjs';
 
 const legacyAudit = { introduction: { isCompleted: false, remarks: 'Historical scope' }, attachments: [{ id: 'original-file' }], activityLog: [{ action: 'Original event' }] };
 const migrated = normalizeSystemRequest({ ...legacyAudit, currentStage: constants.STAGES.INTRODUCE });
@@ -56,6 +57,7 @@ assert.equal(pollutedCreatePending.latestRemarks, '', 'previously over-applied r
 assert.deepEqual(constants.NAV_ITEMS.filter(item => ['requests', 'assign', 'create', 'introduce', 'mis'].includes(item.id)).map(item => item.id), ['requests', 'assign', 'create', 'introduce', 'mis']);
 const values = new Map();
 let live = false;
+let sessionUser = { role: 'Admin' };
 let apiPayload;
 const apiCalls = [];
 const makeRequest = (id, stage, extra = {}) => ({
@@ -76,6 +78,7 @@ source = source.replace(/export /g, '');
 const context = vm.createContext({
   ...constants, console, sortNewestFirst,
   normalizeLegacyStage: normalizeSystemRequest,
+  scopeSystemRequests, getSessionUser: () => sessionUser,
   localStorage: { getItem: key => values.get(key) || null, setItem: (key, value) => values.set(key, value) },
   setTimeout, clearTimeout, AbortController, URLSearchParams,
   isGoogleSheetsConnected: () => live,
@@ -205,3 +208,24 @@ for (const method of ['checkSync', 'forceSyncFromSheets', 'listRequests']) {
   assert.equal((await context.service.forceSyncFromSheets()).requests[0].currentStage, constants.STAGES.CREATE, 'A new sheet rollback is still respected');
 }
 console.log('PASS: first completion survives reload and delayed background/list/manual sync; later intentional sheet rollback still works.');
+
+const mixedRequests = [
+  makeRequest('own', constants.STAGES.CREATE, { requester: 'Satyam Singh' }),
+  makeRequest('assigned', constants.STAGES.CREATE, { requester: 'Other', assignedDeveloper: 'Satyam Singh' }),
+  makeRequest('unrelated', constants.STAGES.CREATE, { requester: 'Other', assignedDeveloper: 'Other Dev' }),
+];
+for (const role of ['User', 'EA', 'DME']) {
+  sessionUser = { role, fullName: 'Satyam Singh' };
+  values.set('make_system_requests_v1', JSON.stringify(mixedRequests));
+  assert.deepEqual(Array.from(context.loadRequests(), r => r.id), ['own', 'assigned']);
+  apiPayload = { requests: mixedRequests, hasChanges: true, version: 'mixed' };
+  for (const method of ['listRequests', 'forceSyncFromSheets', 'checkSync']) {
+    const result = await context.service[method]();
+    const rows = Array.isArray(result) ? result : result.requests;
+    assert.deepEqual(Array.from(rows, r => r.id), ['own', 'assigned']);
+    assert.equal(JSON.parse(values.get('make_system_requests_v1')).length, 2);
+  }
+}
+sessionUser = null;
+assert.equal(context.loadRequests().length, 0);
+console.log('PASS: Make cache, API, list, refresh and background sync filter mixed data for User/EA/DME; signed-out users see none.');

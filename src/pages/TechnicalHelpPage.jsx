@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Building, Layers, FileSpreadsheet, UploadCloud, PlusCircle, X, Search, Eye } from 'lucide-react';
 import { Modal } from '../components/Modal';
 import { TechnicalTicketDetailsModal } from '../components/TechnicalTicketDetailsModal';
@@ -9,6 +9,7 @@ import { loadLocalUsers } from '../services/authService';
 import { GOOGLE_SHEETS_CONFIG } from '../config/integrationConfig';
 import { Pagination } from '../components/Pagination';
 import { CsvExportButton } from '../components/CsvExportButton';
+import { scopeTechnicalTickets } from '../utils/technicalTicketAccess.mjs';
 
 const formatDate = value => {
   if (!value) return '—';
@@ -74,11 +75,13 @@ export function TechnicalHelpPage({ currentUser, onCreated, companyOptions = [] 
   const inputClass = 'mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400';
 const field = (name, label, _placeholder, required = true, textarea = false) => <label className="block text-xs font-semibold text-slate-800">{label} {required && <span className="text-red-500">*</span>}{textarea ? <textarea name={name} value={form[name]} onChange={update} required={required} rows={4} className={inputClass} /> : <input name={name} value={form[name]} onChange={update} required={required} type={name === 'url' ? 'url' : 'text'} className={inputClass} />}</label>;
   const closeForm = () => { if (!busy.current) { setOpen(false); setError(''); } };
-  const resolved = tickets.filter(t => t.actualDate || /^resolved$/i.test(String(t.status || '').trim()));
+  const visibleTickets = scopeTechnicalTickets(currentUser, tickets);
+  const visibleDetails = visibleTickets.find(t => t.ticketNo === viewingTicket?.ticketNo);
+  const resolved = visibleTickets.filter(t => t.actualDate || /^resolved$/i.test(String(t.status || '').trim()));
   const requesters = [...new Set(resolved.map(t => t.requester).filter(Boolean))].sort();
   const rows = resolved.filter(t => (!q || JSON.stringify(t).toLowerCase().includes(q.toLowerCase())) && (!requesterFilter || t.requester === requesterFilter));
   const paginatedRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  return <div className="flex-1 overflow-y-auto bg-[#f7f9fc] p-4 sm:p-6"><div className="w-full"><div className="mb-3 flex flex-wrap gap-2"><select aria-label="Filter by Requester" value={requesterFilter} onChange={e => { setRequesterFilter(e.target.value); setCurrentPage(1); }} className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs"><option value="">All Requesters</option>{requesters.map(v => <option key={v}>{v}</option>)}</select></div>
+  return <div className="flex-1 overflow-y-auto bg-[#f7f9fc] p-4 sm:p-6"><div className="w-full">{currentUser?.role === 'Admin' && <div className="mb-3 flex flex-wrap gap-2"><select aria-label="Filter by Requester" value={requesterFilter} onChange={e => { setRequesterFilter(e.target.value); setCurrentPage(1); }} className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs"><option value="">All Requesters</option>{requesters.map(v => <option key={v}>{v}</option>)}</select></div>}
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-xl font-bold text-slate-900">Raise Technical Help Ticket</h1><p className="mt-1 text-xs text-slate-500"></p></div><div className="flex flex-wrap items-center gap-2"><CsvExportButton rows={rows} filename="technical_help_resolved_history" /><button type="button" onClick={() => { setOpen(true); setMessage(''); setError(''); }} className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"><PlusCircle className="h-4 w-4" />Raise Ticket</button></div></div>
     {message && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">{message}</p>}
     <section className="rounded-lg border border-slate-200 bg-white shadow-xs"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4"><h2 className="text-sm font-bold text-slate-800">Resolved History <span className="ml-2 rounded-full bg-blue-50 px-2 py-1 text-xs text-blue-600">{rows.length}</span></h2><div className="relative w-full sm:w-64"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input aria-label="Search history" placeholder="Search tickets..." value={q} onChange={e => setQ(e.target.value)} className="w-full rounded-md border border-slate-200 py-2 pl-9 pr-3 text-xs focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" /></div></div>
@@ -154,6 +157,6 @@ const field = (name, label, _placeholder, required = true, textarea = false) => 
       <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs sm:p-6"><h2 className="mb-5 flex items-center gap-2 text-sm font-bold"><FileSpreadsheet className="h-4 w-4 text-blue-500" />Problem Description & Requested Correction</h2><div className="space-y-5">{field('problem', 'Problem Encountered', 'Explain the error message, incorrect calculation, macro failure, or form problem in detail...', true, true)}{field('correction', 'What Has To Be Changed', 'Specify the exact expected behavior, corrected formula, dropdown options to add, or column adjustments...', true, true)}<div><p className="mb-2 text-xs font-semibold">Screenshots / PDF Attachments</p><label className="relative flex min-h-28 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed border-slate-200 bg-slate-50 p-4 text-center focus-within:ring-2 focus-within:ring-blue-400"><UploadCloud className="mb-1 h-6 w-6 text-blue-500" /><span className="text-xs font-semibold">Click to upload Image or PDF</span><span className="text-[11px] text-slate-500">PNG, JPG, WEBP or PDF · Maximum 10 MB per file</span><input type="file" aria-label="Upload screenshots or PDFs" multiple accept="image/png,image/jpeg,image/webp,application/pdf" onChange={selectFiles} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" /></label></div>{attachments.map(file => <div key={file.id} className="flex items-center justify-between rounded-md bg-slate-50 px-3 py-2 text-xs"><span className="truncate">{file.name}</span><button type="button" aria-label={`Remove ${file.name}`} onClick={() => setAttachments(prev => prev.filter(a => a.id !== file.id))} className="ml-3 p-1 text-slate-500 hover:text-red-600"><X className="h-4 w-4" /></button></div>)}</div></section>
       <div className="flex justify-end gap-3 pb-2"><button type="button" onClick={closeForm} className="rounded-md border border-slate-200 bg-white px-4 py-2 text-xs font-semibold">Cancel</button><button type="submit" className="flex items-center gap-2 rounded-md bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700"><PlusCircle className="h-4 w-4" />{saving ? 'Submitting Ticket...' : 'Submit Ticket'}</button></div>
     </fieldset></form></Modal>
-    <TechnicalTicketDetailsModal isOpen={Boolean(viewingTicket)} ticket={viewingTicket} onClose={() => setViewingTicket(null)} />
+    <TechnicalTicketDetailsModal isOpen={Boolean(visibleDetails)} ticket={visibleDetails} onClose={() => setViewingTicket(null)} />
     </div></div>;
 }

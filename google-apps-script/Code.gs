@@ -51,7 +51,7 @@ function doGet(e) {
     var requestingUser = action !== 'ping' ? authorizeAppAction(action, params.token) : null;
     if (action === 'getRequest') return jsonResponse({ request: loadRequestRecord(params.requestId, { requestNo: params.requestNo, sheetRowIndex: params.sheetRowIndex, actorName: requestingUser.fullName, actorRole: requestingUser.role }).record, version: getSyncVersion() });
     if (action === 'getSession') { delete requestingUser.password; return jsonResponse({user:requestingUser}); }
-    if (action === 'getRepairIssues') return jsonResponse({ issues: scopeToUser(requestingUser, fetchRepairIssues(), function(i) { return [i.requester, i.assessment && i.assessment.assignedDeveloper, i.raisedBy]; }) });
+    if (action === 'getRepairIssues') return jsonResponse({ issues: scopeToUser(requestingUser, fetchRepairIssues(), repairOwnerNames) });
 
     if (action === 'ping') {
       return jsonResponse({ status: 'ok', workflowVersion: 2, workflowBuild: 'batched-create-v5', timestamp: new Date().toISOString() });
@@ -296,22 +296,24 @@ function fetchTechnicalTickets() {
   }).filter(function(ticket) { return ticket !== null; });
 }
 
-// Data scope by role: Admin and DME see everything; User and EA only see records raised by them or assigned to them.
+// Only Admin sees all records. Every other role sees their own requests/tasks.
 function canSeeAllData(user) {
-  return Boolean(user) && (user.role === 'Admin' || user.role === 'DME');
+  return Boolean(user) && user.role === 'Admin';
 }
 
 function ownsName(user, name) {
   var me = String(user && user.fullName || '').trim().toLowerCase(), value = String(name || '').trim().toLowerCase();
-  return Boolean(me) && Boolean(value) && (value === me || value.indexOf(me + ' (') === 0);
+  return Boolean(me) && Boolean(value) && value === me;
 }
 
 function scopeToUser(user, list, ownerNames) {
-  if (!user || canSeeAllData(user)) return list;
+  if (!user) return [];
+  if (canSeeAllData(user)) return list;
   return list.filter(function(item) { return ownerNames(item).some(function(name) { return ownsName(user, name); }); });
 }
 
-function requestOwnerNames(request) { return [request.requester, request.createdBy, request.assignedDeveloper]; }
+function requestOwnerNames(request) { return [request.requester || request.createdBy, request.assignedDeveloper]; }
+function repairOwnerNames(issue) { return [issue.requester, issue.assessment && issue.assessment.assignedDeveloper]; }
 
 // Only Admin can browse every technical ticket, including resolved history.
 function scopeTechnicalTickets(user, tickets) {
@@ -320,8 +322,9 @@ function scopeTechnicalTickets(user, tickets) {
   function normalized(value) { return String(value || '').trim().toLowerCase(); }
   function matchesName(value) { return Boolean(normalized(user.fullName)) && normalized(value) === normalized(user.fullName); }
   return tickets.filter(function(ticket) {
+    if (!matchesName(ticket.onBehalfOf || ticket.requester)) return false;
     if (ticket.raisedByUsername) return Boolean(normalized(user.username)) && normalized(ticket.raisedByUsername) === normalized(user.username);
-    return matchesName(ticket.raisedBy) || matchesName(ticket.requester);
+    return true;
   });
 }
 
@@ -1770,6 +1773,7 @@ function saveRepairIssue(action, payload) {
       var located = findRecordRow(sheet, cols.serial, String(payload.id), 7, cols.width, payload.sheetRow);
       issue = located ? repairRows(sheet, located.row, cols, [located.values])[0] : null;
       if (!issue) throw new Error('Repair issue not found.');
+      if (payload.actorRole && !scopeToUser({ role: payload.actorRole, fullName: payload.actorName }, [issue], repairOwnerNames).length) throw new Error('This repair issue is not assigned to your account.');
       if (issue.version !== payload.expectedVersion) throw new Error('This issue changed. Refresh and retry.');
       row = issue.sheetRow;
       serialValue = issue.serial;
