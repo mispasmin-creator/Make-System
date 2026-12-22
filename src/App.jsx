@@ -34,12 +34,18 @@ import { authService, APP_STAGES, SYSTEMS } from './services/authService';
 import { STAGES, WORK_STATUS } from './constants/stages';
 import { calculateDueStatus } from './utils/dateUtils';
 
+function getFirstAllowedStage(user) {
+  if (!user || authService.isAdmin(user)) return 'requests';
+  const allowed = APP_STAGES.find(stage => authService.canAccessStage(user, stage.id));
+  return allowed ? ({ 'repair-approval': 'repair-system', 'repair-work': 'repair-problem' }[allowed.id] || allowed.id) : 'requests';
+}
+
 export default function App() {
   const loadedMakeOwner = useRef(null);
   const sheetSyncInFlight = useRef(false);
   const lastSheetSyncCheck = useRef(0);
   const [currentUser, setCurrentUser] = useState(() => authService.getCurrentUser());
-  const [activePage, setActivePage] = useState('requests');
+  const [activePage, setActivePage] = useState(() => getFirstAllowedStage(currentUser));
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [technicalRefreshKey, setTechnicalRefreshKey] = useState(0);
@@ -72,13 +78,6 @@ export default function App() {
     if (pageId === 'admin') return 'Admin Master';
     const found = APP_STAGES.find(s => s.id === pageId);
     return found ? found.label : pageId;
-  }, []);
-
-  const getFirstAllowedStage = useCallback((user) => {
-    if (!user) return 'requests';
-    if (authService.isAdmin(user)) return 'requests';
-    const allowed = APP_STAGES.find(s => authService.canAccessStage(user, s.id));
-    return allowed ? ({ 'repair-approval':'repair-system', 'repair-work':'repair-problem' }[allowed.id] || allowed.id) : 'requests';
   }, []);
 
   // Load only the dataset required by the page the user opened. Technical and
@@ -177,6 +176,7 @@ export default function App() {
       setIsSyncing(true);
       const user = await authService.refreshSession();
       setCurrentUser(previous => JSON.stringify(previous) === JSON.stringify(user) ? previous : user);
+      setActivePage(previous => authService.canAccessStage(user, previous) ? previous : getFirstAllowedStage(user));
       const [res] = await Promise.all([
         SYSTEMS[0].stages.some(id => authService.canAccessStage(user,id)) ? dataService.forceSyncFromSheets() : dataService.getMasterOptions().then(masterOptions => ({masterOptions})),
         SYSTEMS[2].stages.some(id => authService.canAccessStage(user,id)) && getRepairMode() !== 'unconfigured' ? repairService.listIssues() : Promise.resolve(),
